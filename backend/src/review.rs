@@ -184,14 +184,6 @@ fn render_node(node: &Value, depth: usize, out: &mut Vec<String>) -> bool {
     true
 }
 
-/// `owner/repo`, nothing that could be read as a flag or a path.
-fn valid_repo(repo: &str) -> bool {
-    let ok = |s: &str| {
-        !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
-    };
-    !repo.starts_with('-') && matches!(repo.split_once('/'), Some((o, r)) if ok(o) && ok(r))
-}
-
 fn gh_args(repo: &str, pr: u64, event: &ReviewEvent) -> Vec<String> {
     let flag = match event {
         ReviewEvent::Comment => "--comment",
@@ -208,7 +200,7 @@ pub async fn publish(ws: &Workspace, body: &str, event: ReviewEvent) -> Result<(
     let (Kind::Pr, Some(repo), Some(pr)) = (&ws.kind, &ws.repo, ws.pr) else {
         bail!("only pull request workspaces can be published to GitHub");
     };
-    if !valid_repo(repo) {
+    if !crate::git::valid_repo(repo) {
         bail!("invalid repository name: {repo}");
     }
     if body.trim().is_empty() {
@@ -373,15 +365,6 @@ mod tests {
             let mut want: Vec<&str> = base.to_vec();
             want.extend([flag, "--body-file", "-"]);
             assert_eq!(gh_args("o/r", 7, &event), want);
-        }
-    }
-
-    #[test]
-    fn repo_validation() {
-        assert!(valid_repo("owner/repo"));
-        assert!(valid_repo("my-org/my.repo_1"));
-        for bad in ["-x/y", "a/b/c", "a b/c", "a/", "/b", "a", ""] {
-            assert!(!valid_repo(bad), "{bad}");
         }
     }
 
