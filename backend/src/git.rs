@@ -50,21 +50,34 @@ pub async fn file_diff(dir: &Path, base: &str, rel: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// `owner/repo`, nothing that could be read as a flag or a path.
+pub fn valid_repo(repo: &str) -> bool {
+    let ok = |s: &str| {
+        !s.is_empty()
+            && !s.chars().all(|c| c == '.')
+            && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+    };
+    !repo.starts_with('-') && matches!(repo.split_once('/'), Some((o, r)) if ok(o) && ok(r))
+}
+
 /// Accepts `https://github.com/owner/repo/pull/123[/...]` or `owner/repo#123`.
+/// The repository must pass [`valid_repo`], since it ends up in `gh` arguments.
 pub fn parse_pr(input: &str) -> Option<(String, u64)> {
     let s = input.trim().trim_end_matches('/');
-    if let Some(rest) = s.split("github.com/").nth(1) {
+    let (repo, n) = if let Some(rest) = s.split("github.com/").nth(1) {
         let parts: Vec<&str> = rest.split('/').collect();
-        if parts.len() >= 4 && parts[2] == "pull" {
-            return Some((format!("{}/{}", parts[0], parts[1]), parts[3].parse().ok()?));
+        if parts.len() < 4 || parts[2] != "pull" {
+            return None;
         }
+        (format!("{}/{}", parts[0], parts[1]), parts[3])
+    } else {
+        let (repo, n) = s.split_once('#')?;
+        (repo.to_string(), n)
+    };
+    if !valid_repo(&repo) {
         return None;
     }
-    let (repo, n) = s.split_once('#')?;
-    if repo.split('/').count() != 2 {
-        return None;
-    }
-    Some((repo.to_string(), n.parse().ok()?))
+    Some((repo, n.parse().ok()?))
 }
 
 pub fn pr_id(repo: &str, n: u64) -> String {
@@ -74,7 +87,7 @@ pub fn pr_id(repo: &str, n: u64) -> String {
 /// Register the workspace immediately, then clone/fetch in the background and
 /// kick off the review agent when the worktree is ready.
 pub fn start_review(state: Arc<AppState>, input: &str) -> Result<String> {
-    let (repo, n) = parse_pr(input).ok_or_else(|| anyhow!("can't parse PR reference: {input}"))?;
+    let (repo, n) = parse_pr(input).ok_or_else(|| anyhow!("invalid PR reference: {input} (expected https://github.com/owner/repo/pull/N or owner/repo#N)"))?;
     let id = pr_id(&repo, n);
     // `running` is only set once the agent starts; `preparing` covers the
     // clone/fetch before it, so a second click can't run them twice.
@@ -250,6 +263,23 @@ mod tests {
         assert_eq!(parse_pr("https://github.com/a/b/pull/12"), Some(("a/b".into(), 12)));
         assert_eq!(parse_pr("https://github.com/a/b/pull/12/files"), Some(("a/b".into(), 12)));
         assert_eq!(parse_pr("a/b#7"), Some(("a/b".into(), 7)));
+        assert_eq!(parse_pr("my-org/my.repo_1#3"), Some(("my-org/my.repo_1".into(), 3)));
         assert_eq!(parse_pr("nonsense"), None);
+    }
+
+    #[test]
+    fn rejects_unsafe_repos() {
+        for bad in ["-x/y#1", "a/b/c#1", "a b/c#1", "../y#1", "a/..#1", "https://github.com/-x/y/pull/1"] {
+            assert_eq!(parse_pr(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn repo_validation() {
+        assert!(valid_repo("owner/repo"));
+        assert!(valid_repo("my-org/my.repo_1"));
+        for bad in ["-x/y", "a/b/c", "a b/c", "a/", "/b", "a", "", "./b", "a/.."] {
+            assert!(!valid_repo(bad), "{bad}");
+        }
     }
 }

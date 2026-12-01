@@ -118,7 +118,19 @@ pub fn build(cfg: Config) -> anyhow::Result<Router> {
     let dist = app_root.join("frontend/dist");
     // Re-resolved per request, so `npm run build` by the agent shows up on reload.
     app = app.fallback_service(tower_http::services::ServeDir::new(dist));
-    Ok(app.layer(middleware::from_fn(local_only)))
+    Ok(app.layer(middleware::from_fn(csp)).layer(middleware::from_fn(local_only)))
+}
+
+/// Defence in depth for the markdown sanitiser: no inline script, no foreign
+/// origins. WebSockets are allowed to loopback on any port (Tauri picks one).
+const CSP: &str = "default-src 'self'; connect-src 'self' ws://127.0.0.1:* ws://localhost:* ws://[::1]:*; \
+img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+
+async fn csp(req: Request, next: Next) -> Response {
+    let mut res = next.run(req).await;
+    res.headers_mut()
+        .insert(header::CONTENT_SECURITY_POLICY, header::HeaderValue::from_static(CSP));
+    res
 }
 
 /// Binding to 127.0.0.1 doesn't stop a web page in the user's browser from
@@ -402,6 +414,17 @@ mod tests {
             h.insert(header::ORIGIN, HeaderValue::from_str(v).unwrap());
         }
         h
+    }
+
+    #[tokio::test]
+    async fn serves_csp_header() {
+        use tower::ServiceExt;
+        let app = Router::new().route("/", get(|| async { "ui" })).layer(middleware::from_fn(csp));
+        let req = Request::builder().uri("/").header(header::HOST, "127.0.0.1").body(axum::body::Body::empty()).unwrap();
+        let res = app.oneshot(req).await.unwrap();
+        let v = res.headers().get(header::CONTENT_SECURITY_POLICY).unwrap().to_str().unwrap();
+        assert_eq!(v, CSP);
+        assert!(v.contains("frame-ancestors 'none'") && v.contains("object-src 'none'"));
     }
 
     #[test]
