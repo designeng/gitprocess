@@ -1,0 +1,457 @@
+//! Git operations on a workspace's repository: branches, fetch, worktrees, stash.
+//! A branch is "switched to" by opening it in its own worktree, so the user's
+//! checkout is never touched.
+
+use crate::git::run;
+use crate::models::{Kind, Workspace, now_ms};
+use crate::state::AppState;
+use anyhow::{Result, anyhow, bail};
+use serde::{Deserialize, Serialize};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+
+/// Newest branches shown; ahead/behind costs one git call per branch.
+const MAX_BRANCHES: usize = 200;
+
+#[derive(Serialize)]
+pub struct Branch {
+    /// Full ref name: refs/heads/x or refs/remotes/origin/x.
+    pub full: String,
+    pub name: String,
+    pub remote: bool,
+    pub current: bool,
+    pub sha: String,
+    /// Last commit, unix seconds.
+    pub date: u64,
+    pub subject: String,
+    pub upstream: Option<String>,
+    /// git's own wording: "ahead 1, behind 2", "gone", or empty when in sync.
+    pub track: String,
+    /// Commits compared with the base branch.
+    pub ahead: Option<u64>,
+    pub behind: Option<u64>,
+}
+
+#[derive(Serialize)]
+pub struct Worktree {
+    pub path: PathBuf,
+    pub head: String,
+    pub branch: Option<String>,
+    /// The repository's primary checkout; git can't remove it.
+    pub main: bool,
+    pub prunable: bool,
+    /// gitprocess workspace living in this directory.
+    pub workspace: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Stash {
+    pub name: String,
+    pub sha: String,
+    pub date: u64,
+    pub message: String,
+}
+
+#[derive(Serialize)]
+pub struct Overview {
+    pub base: Option<String>,
+    /// Uncommitted files in this workspace's directory.
+    pub dirty: usize,
+    pub branches: Vec<Branch>,
+    pub worktrees: Vec<Worktree>,
+    pub stashes: Vec<Stash>,
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum StashOp {
+    Push,
+    Apply,
+    Pop,
+    Drop,
+}
+
+async fn git(dir: &Path, args: &[&str]) -> Result<String> {
+    run("git", args, Some(dir)).await
+}
+
+fn workspace(state: &AppState, id: &str) -> Result<Workspace> {
+    let ws = state.get(id).ok_or_else(|| anyhow!("no such workspace"))?;
+    if !ws.path.join(".git").exists() {
+        bail!("workspace is not ready yet");
+    }
+    Ok(ws)
+}
+
+/// The branch others are compared against: origin's default, else main/master.
+pub async fn default_base(dir: &Path) -> Option<String> {
+    if let Ok(r) = git(dir, &["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]).await {
+        return Some(r.trim().to_string());
+    }
+    for r in ["refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"] {
+        if git(dir, &["show-ref", "--verify", "--quiet", r]).await.is_ok() {
+            return Some(r.to_string());
+        }
+    }
+    None
+}
+
+fn short_ref(full: &str) -> &str {
+    full.strip_prefix("refs/heads/").or_else(|| full.strip_prefix("refs/remotes/")).unwrap_or(full)
+}
+
+pub async fn overview(state: &AppState, id: &str) -> Result<Overview> {
+    let ws = workspace(state, id)?;
+    let dir = &ws.path;
+    let base = default_base(dir).await;
+    let dirty = git(dir, &["status", "--porcelain"]).await?.lines().count();
+    Ok(Overview {
+        branches: branches(dir, base.as_deref()).await?,
+        worktrees: worktrees(state, dir).await?,
+        stashes: stashes(dir).await?,
+        base: base.as_deref().map(|b| short_ref(b).to_string()),
+        dirty,
+    })
+}
+
+async fn branches(dir: &Path, base: Option<&str>) -> Result<Vec<Branch>> {
+    let format = "--format=%(refname)%00%(symref)%00%(HEAD)%00%(objectname:short)%00%(committerdate:unix)\
+%00%(upstream:short)%00%(upstream:track,nobracket)%00%(contents:subject)";
+    let count = format!("--count={MAX_BRANCHES}");
+    let out = git(dir, &["for-each-ref", "--sort=-committerdate", &count, format, "refs/heads", "refs/remotes"]).await?;
+    let mut list = Vec::new();
+    for line in out.lines() {
+        let f: Vec<&str> = line.split('\0').collect();
+        // Symbolic refs (origin/HEAD) only repeat another branch.
+        if f.len() < 8 || !f[1].is_empty() {
+            continue;
+        }
+        let (mut ahead, mut behind) = (None, None);
+        if let Some(b) = base {
+            let range = format!("{b}...{}", f[0]);
+            if let Ok(c) = git(dir, &["rev-list", "--left-right", "--count", &range]).await {
+                let mut it = c.split_whitespace().map(|n| n.parse().ok());
+                behind = it.next().flatten();
+                ahead = it.next().flatten();
+            }
+        }
+        list.push(Branch {
+            full: f[0].into(),
+            name: short_ref(f[0]).into(),
+            remote: f[0].starts_with("refs/remotes/"),
+            current: f[2] == "*",
+            sha: f[3].into(),
+            date: f[4].parse().unwrap_or(0),
+            upstream: Some(f[5].to_string()).filter(|s| !s.is_empty()),
+            track: f[6].into(),
+            subject: f[7].into(),
+            ahead,
+            behind,
+        });
+    }
+    Ok(list)
+}
+
+async fn worktrees(state: &AppState, dir: &Path) -> Result<Vec<Worktree>> {
+    let out = git(dir, &["worktree", "list", "--porcelain"]).await?;
+    let mut list: Vec<Worktree> = Vec::new();
+    for line in out.lines() {
+        if let Some(p) = line.strip_prefix("worktree ") {
+            let path = PathBuf::from(p);
+            list.push(Worktree {
+                workspace: state.find_by_path(&path).map(|w| w.id),
+                main: list.is_empty(),
+                path,
+                head: String::new(),
+                branch: None,
+                prunable: false,
+            });
+        } else if let Some(w) = list.last_mut() {
+            if let Some(h) = line.strip_prefix("HEAD ") {
+                w.head = h.chars().take(9).collect();
+            } else if let Some(b) = line.strip_prefix("branch ") {
+                w.branch = Some(short_ref(b).into());
+            } else if line.starts_with("prunable") {
+                w.prunable = true;
+            }
+        }
+    }
+    Ok(list)
+}
+
+async fn stashes(dir: &Path) -> Result<Vec<Stash>> {
+    let out = git(dir, &["stash", "list", "--format=%gd%x00%H%x00%ct%x00%gs"]).await?;
+    Ok(out
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split('\0').collect();
+            (f.len() == 4).then(|| Stash {
+                name: f[0].into(),
+                sha: f[1].into(),
+                date: f[2].parse().unwrap_or(0),
+                message: f[3].into(),
+            })
+        })
+        .collect())
+}
+
+pub async fn fetch(state: &AppState, id: &str) -> Result<()> {
+    let ws = workspace(state, id)?;
+    git(&ws.path, &["fetch", "--all", "--prune"]).await?;
+    Ok(())
+}
+
+/// `sha` identifies the entry: `stash@{n}` shifts whenever the list changes.
+pub async fn stash(state: &AppState, id: &str, op: StashOp, sha: Option<&str>, message: Option<&str>) -> Result<String> {
+    let ws = workspace(state, id)?;
+    if state.running.lock().unwrap().contains_key(id) {
+        bail!("agent is working on this workspace — wait or press Stop");
+    }
+    if op == StashOp::Push {
+        let mut args = vec!["stash", "push", "--include-untracked"];
+        if let Some(m) = message.map(str::trim).filter(|m| !m.is_empty()) {
+            args.extend(["--message", m]);
+        }
+        return Ok(git(&ws.path, &args).await?.trim().to_string());
+    }
+    let entry = stashes(&ws.path)
+        .await?
+        .into_iter()
+        .find(|s| Some(s.sha.as_str()) == sha)
+        .ok_or_else(|| anyhow!("stash entry is gone — refresh the list"))?;
+    let verb = match op {
+        StashOp::Apply => "apply",
+        StashOp::Pop => "pop",
+        _ => "drop",
+    };
+    git(&ws.path, &["stash", verb, &entry.name]).await?;
+    Ok(format!("{verb}: {}", entry.message))
+}
+
+/// Keep `.prviz/` out of `git status` without touching tracked files.
+async fn exclude_state_dir(dir: &Path) -> Result<()> {
+    let common = git(dir, &["rev-parse", "--git-common-dir"]).await?;
+    let info = dir.join(common.trim()).join("info");
+    let file = info.join("exclude");
+    let cur = std::fs::read_to_string(&file).unwrap_or_default();
+    if !cur.lines().any(|l| l.trim() == ".prviz/") {
+        std::fs::create_dir_all(&info)?;
+        std::fs::write(&file, format!("{cur}\n.prviz/\n"))?;
+    }
+    Ok(())
+}
+
+/// Recompute the merge-base: a local branch or checkout moves over time.
+pub async fn refresh_base(state: &AppState, ws: &Workspace) -> Result<String> {
+    let base = default_base(&ws.path).await;
+    let sha = match &base {
+        Some(b) => git(&ws.path, &["merge-base", b, "HEAD"]).await.ok(),
+        None => None,
+    };
+    let sha = sha.map(|s| s.trim().to_string()).unwrap_or_else(|| "HEAD".into());
+    state.update(&ws.id, |w| {
+        w.base_ref = base.as_deref().map(|b| short_ref(b).to_string());
+        w.base_sha = Some(sha.clone());
+    });
+    Ok(sha)
+}
+
+fn dir_name(p: &Path) -> String {
+    p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "repo".into())
+}
+
+fn slug(s: &str) -> String {
+    s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).take(60).collect()
+}
+
+fn hashed(parts: impl Hash) -> String {
+    let mut h = DefaultHasher::new();
+    parts.hash(&mut h);
+    format!("{:08x}", h.finish() as u32)
+}
+
+fn blank(id: String, kind: Kind, title: String, path: PathBuf) -> Workspace {
+    Workspace {
+        id,
+        kind,
+        title,
+        path,
+        repo: None,
+        pr: None,
+        url: None,
+        base_ref: None,
+        base_sha: None,
+        session_id: None,
+        repo_path: None,
+        created_at: now_ms(),
+    }
+}
+
+async fn register(state: &AppState, ws: Workspace) -> Result<String> {
+    let id = ws.id.clone();
+    exclude_state_dir(&ws.path).await?;
+    state.init_state_dir(&ws)?;
+    state.upsert(ws.clone());
+    refresh_base(state, &ws).await?;
+    state.broadcast_workspaces();
+    Ok(id)
+}
+
+/// Add a local repository, working in the user's own checkout.
+pub async fn open_repo(state: &AppState, input: &str) -> Result<String> {
+    let input = input.trim();
+    let path = match input.strip_prefix("~/") {
+        Some(rest) => dirs::home_dir().ok_or_else(|| anyhow!("no home dir"))?.join(rest),
+        None => PathBuf::from(input),
+    };
+    let top = git(&path, &["rev-parse", "--show-toplevel"])
+        .await
+        .map_err(|_| anyhow!("not a git repository: {}", path.display()))?;
+    let top = PathBuf::from(top.trim()).canonicalize()?;
+    if let Some(ws) = state.find_by_path(&top) {
+        return Ok(ws.id);
+    }
+    let name = dir_name(&top);
+    let id = format!("{}-repo-{}", slug(&name), hashed(&top));
+    register(state, blank(id, Kind::Repo, name, top)).await
+}
+
+/// Switch to a branch: create (or move) its dedicated worktree. Detached, so it
+/// works even when the branch is checked out elsewhere.
+pub async fn open_branch(state: &AppState, id: &str, full: &str) -> Result<String> {
+    let ws = workspace(state, id)?;
+    if !(full.starts_with("refs/heads/") || full.starts_with("refs/remotes/")) {
+        bail!("not a branch: {full}");
+    }
+    git(&ws.path, &["show-ref", "--verify", "--quiet", full]).await.map_err(|_| anyhow!("no such branch: {full}"))?;
+
+    let main = worktrees(state, &ws.path).await?.remove(0).path;
+    let name = match &ws.repo {
+        Some(r) => r.clone(),
+        None => dir_name(&main),
+    };
+    let branch = short_ref(full);
+    let new_id = format!("{}-br-{}-{}", slug(&name), slug(branch), hashed((&main, full)));
+    if state.running.lock().unwrap().contains_key(&new_id) {
+        return Ok(new_id);
+    }
+    let existing = state.get(&new_id).filter(|w| w.path.join(".git").exists());
+    let target = match &existing {
+        Some(w) => {
+            git(&w.path, &["checkout", "--detach", full]).await?;
+            w.path.clone()
+        }
+        None => {
+            let dir = state.home.join("worktrees").join(&new_id);
+            let p = dir.to_string_lossy().into_owned();
+            git(&main, &["worktree", "add", "--detach", &p, full]).await?;
+            dir.canonicalize()?
+        }
+    };
+    let mut new = existing.unwrap_or_else(|| blank(new_id, Kind::Branch, format!("{name} · {branch}"), target));
+    new.repo_path = Some(main);
+    register(state, new).await
+}
+
+/// Remove a worktree of this workspace's repository. Without `force` git
+/// refuses when it has uncommitted changes.
+pub async fn remove_worktree(state: &AppState, id: &str, path: &Path, force: bool) -> Result<()> {
+    let ws = workspace(state, id)?;
+    let wt = worktrees(state, &ws.path)
+        .await?
+        .into_iter()
+        .find(|w| w.path == path)
+        .ok_or_else(|| anyhow!("not a worktree of this repository"))?;
+    let owner = wt.workspace.as_deref().and_then(|i| state.get(i));
+    if wt.main || path == state.app_root || owner.as_ref().is_some_and(|w| matches!(w.kind, Kind::App | Kind::Repo)) {
+        bail!("this checkout can't be removed from gitprocess");
+    }
+    if owner.as_ref().is_some_and(|w| state.running.lock().unwrap().contains_key(&w.id)) {
+        bail!("agent is working in this worktree — wait or press Stop");
+    }
+    // Run from the primary checkout: `path` may be the current workspace itself.
+    let main = worktrees(state, &ws.path).await?.remove(0).path;
+    let p = path.to_string_lossy().into_owned();
+    let mut args = vec!["worktree", "remove"];
+    if force {
+        args.push("--force");
+    }
+    args.push(&p);
+    git(&main, &args).await?;
+    if let Some(w) = owner {
+        state.forget(&w.id);
+    }
+    Ok(())
+}
+
+pub async fn prune(state: &AppState, id: &str) -> Result<()> {
+    let ws = workspace(state, id)?;
+    git(&ws.path, &["worktree", "prune"]).await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    async fn sh(dir: &Path, args: &[&str]) {
+        let mut all = vec!["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
+        all.extend(args);
+        git(dir, &all).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn branches_worktrees_and_stash() {
+        let tmp = std::env::temp_dir().join(format!("gitprocess-test-{}", now_ms()));
+        let repo = tmp.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        std::fs::create_dir_all(tmp.join("app/config")).unwrap();
+        std::fs::write(tmp.join("app/config/checklist.json"), r#"{"criteria":[]}"#).unwrap();
+        sh(&repo, &["init", "-q", "-b", "main"]).await;
+        std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+        sh(&repo, &["add", "."]).await;
+        sh(&repo, &["commit", "-qm", "first"]).await;
+        sh(&repo, &["switch", "-qc", "feature"]).await;
+        std::fs::write(repo.join("a.txt"), "two\n").unwrap();
+        sh(&repo, &["commit", "-qam", "second"]).await;
+        sh(&repo, &["switch", "-q", "main"]).await;
+        let home = tmp.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let state = Arc::new(AppState::new(home.canonicalize().unwrap(), tmp.join("app").canonicalize().unwrap()).unwrap());
+
+        let id = open_repo(&state, repo.to_str().unwrap()).await.unwrap();
+        let o = overview(&state, &id).await.unwrap();
+        assert_eq!(o.dirty, 0);
+        let f = o.branches.iter().find(|b| b.name == "feature").unwrap();
+        assert_eq!((f.ahead, f.behind), (Some(1), Some(0)));
+
+        let br = open_branch(&state, &id, "refs/heads/feature").await.unwrap();
+        let wt = state.get(&br).unwrap().path;
+        assert_eq!(std::fs::read_to_string(wt.join("a.txt")).unwrap(), "two\n");
+        assert_eq!(std::fs::read_to_string(repo.join("a.txt")).unwrap(), "one\n");
+        assert_eq!(open_branch(&state, &id, "refs/heads/feature").await.unwrap(), br);
+        assert!(open_branch(&state, &id, "--force").await.is_err());
+
+        std::fs::write(repo.join("a.txt"), "dirty\n").unwrap();
+        sh(&repo, &["config", "user.name", "t"]).await;
+        sh(&repo, &["config", "user.email", "t@t"]).await;
+        stash(&state, &id, StashOp::Push, None, Some("wip")).await.unwrap();
+        let s = overview(&state, &id).await.unwrap().stashes;
+        assert_eq!(s.len(), 1);
+        stash(&state, &id, StashOp::Pop, Some(&s[0].sha), None).await.unwrap();
+        assert_eq!(std::fs::read_to_string(repo.join("a.txt")).unwrap(), "dirty\n");
+
+        // The user's checkout is protected; a dirty worktree needs force.
+        let main = repo.canonicalize().unwrap();
+        assert!(remove_worktree(&state, &id, &main, true).await.is_err());
+        std::fs::write(wt.join("a.txt"), "edited\n").unwrap();
+        assert!(remove_worktree(&state, &id, &wt, false).await.is_err());
+        remove_worktree(&state, &id, &wt, true).await.unwrap();
+        assert!(state.get(&br).is_none() && !wt.exists());
+
+        crate::git::remove(&state, &id).await.unwrap();
+        assert!(repo.join("a.txt").exists(), "forgetting a repo must keep its files");
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+}

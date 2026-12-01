@@ -41,24 +41,25 @@ export default function Sidebar({ workspaces, busy, current, connected, onSelect
         <input
           value={pr}
           onChange={(e) => setPr(e.target.value)}
-          placeholder="PR URL or owner/repo#123"
+          placeholder="PR, owner/repo#123 or /path"
+          title="A pull request, or the path of a local repository"
           disabled={pending}
         />
-        <button disabled={pending || !pr.trim()}>Review</button>
+        <button disabled={pending || !pr.trim()}>Open</button>
         {err && <div className="err">{err}</div>}
       </form>
       <ul className="ws-list">
         {workspaces.map((w) => (
           <li key={w.id} className={w.id === current ? 'active' : ''} onClick={() => onSelect(w.id)}>
-            <span className="ws-kind">{w.kind === 'app' ? '⚙' : '⑂'}</span>
+            <span className="ws-kind">{{ app: '⚙', pr: '⑂', repo: '▣', branch: '⎇' }[w.kind]}</span>
             <span className="ws-title" title={w.title}>
               {w.title}
             </span>
             {busy.includes(w.id) && <span className="spinner" />}
-            {w.kind === 'pr' && (
+            {w.kind !== 'app' && (
               <button
                 className="x"
-                title="Remove worktree"
+                title={w.kind === 'repo' ? 'Forget (files stay)' : 'Remove worktree'}
                 onClick={(e) => {
                   e.stopPropagation()
                   onRemove(w.id)

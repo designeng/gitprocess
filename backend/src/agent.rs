@@ -64,6 +64,7 @@ fn system_prompt(state: &AppState, ws: &Workspace) -> String {
     };
     let specific = match ws.kind {
         Kind::Pr => read("review.md"),
+        Kind::Repo | Kind::Branch => read("branch.md"),
         Kind::App => read("app.md"),
     };
     let checklist = std::fs::read_to_string(state.app_root.join("config/checklist.json")).unwrap_or_default();
@@ -85,6 +86,13 @@ async fn run(
     mut cancel: oneshot::Receiver<()>,
 ) -> Result<()> {
     let bin = std::env::var("GITPROCESS_CLAUDE").unwrap_or_else(|_| "claude".into());
+    let ws = &match ws.kind {
+        Kind::Repo | Kind::Branch => {
+            crate::repo::refresh_base(state, ws).await?;
+            state.get(&ws.id).ok_or_else(|| anyhow!("no such workspace"))?
+        }
+        _ => ws.clone(),
+    };
     let mut cmd = Command::new(bin);
     cmd.current_dir(&ws.path)
         .args(["-p", "--output-format", "stream-json", "--verbose"])
@@ -92,7 +100,8 @@ async fn run(
     match ws.kind {
         // Untrusted code: ignore user/project settings (a PR could ship its own
         // .claude/settings.json or .mcp.json) and deny everything not allow-listed.
-        Kind::Pr => cmd.args([
+        // Branches may hold other people's code, so they get the same limits.
+        Kind::Pr | Kind::Repo | Kind::Branch => cmd.args([
             "--setting-sources", "",
             "--strict-mcp-config",
             "--permission-mode", "dontAsk",

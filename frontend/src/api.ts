@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ServerMsg, Snapshot } from './types'
+import type { GitOverview, ServerMsg, Snapshot } from './types'
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -25,6 +25,14 @@ export const api = {
     call<{ diff: string }>('GET', `${ws(id)}/diff?path=${encodeURIComponent(path)}`),
   file: (id: string, path: string) =>
     call<{ content: string }>('GET', `${ws(id)}/file?path=${encodeURIComponent(path)}`),
+  git: (id: string) => call<GitOverview>('GET', `${ws(id)}/git`),
+  fetch: (id: string) => call('POST', `${ws(id)}/git/fetch`),
+  stash: (id: string, op: 'push' | 'apply' | 'pop' | 'drop', sha?: string, message?: string) =>
+    call<{ message: string }>('POST', `${ws(id)}/git/stash`, { op, sha, message }),
+  openBranch: (id: string, branch: string) => call<{ id: string }>('POST', `${ws(id)}/git/branch`, { branch }),
+  removeWorktree: (id: string, path: string, force: boolean) =>
+    call('POST', `${ws(id)}/git/worktree/remove`, { path, force }),
+  prune: (id: string) => call('POST', `${ws(id)}/git/worktree/prune`),
   restart: () => call('POST', '/api/restart'),
   info: () => call<{ desktop: boolean; version: string }>('GET', '/api/info'),
   open: (url: string) => call('POST', '/api/open', { url }),

@@ -52,7 +52,7 @@ export interface ChatEvent {
 
 export interface Workspace {
   id: string
-  kind: 'pr' | 'app'
+  kind: 'pr' | 'app' | 'repo' | 'branch'
   title: string
   path: string
   repo?: string
@@ -75,4 +75,42 @@ export interface Snapshot {
   checklist: Checklist | null
   chat: ChatEvent[]
   busy: boolean
+}
+
+export interface Branch {
+  full: string
+  name: string
+  remote: boolean
+  current: boolean
+  sha: string
+  date: number
+  subject: string
+  upstream: string | null
+  track: string
+  ahead: number | null
+  behind: number | null
+}
+
+export interface Worktree {
+  path: string
+  head: string
+  branch: string | null
+  main: boolean
+  prunable: boolean
+  workspace: string | null
+}
+
+export interface Stash {
+  name: string
+  sha: string
+  date: number
+  message: string
+}
+
+export interface GitOverview {
+  base: string | null
+  dirty: number
+  branches: Branch[]
+  worktrees: Worktree[]
+  stashes: Stash[]
 }

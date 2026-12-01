@@ -18,6 +18,17 @@
 - **Диаграмма вместо текста.** Агент пишет `.prviz/diagram.json`: компоненты, связи и вложенность, а статусы
   `added/modified/removed/proposed` подсвечиваются цветом. Клик по блоку показывает описание и файлы, клик по файлу
   открывает diff относительно merge-base. Кнопка «Break down into sub-boxes» просит агента детализировать блок.
+- **Локальные репозитории и ветки.** Вставьте путь (`/path/to/repo` или `~/repo`) в то же поле, что и PR.
+  Кнопка **⎇ Git** в заголовке открывает:
+  - *Branches*: ahead/behind относительно базовой ветки и upstream, дата и тема последнего коммита. **Open**
+    открывает ветку в отдельном worktree (`detached HEAD`), ваша рабочая копия не меняется.
+    Повторный Open переводит worktree на свежий коммит ветки.
+  - *Worktrees*: список, удаление (с изменениями только через Force), prune.
+  - *Stash*: push (вместе с untracked), apply, pop, drop для текущего workspace.
+  - **Fetch**: `git fetch --all --prune`.
+
+  В `.git/info/exclude` репозитория добавляется строка `.prviz/`. Крестик у локального репозитория только убирает
+  его из списка, файлы остаются.
 - **Чеклист.** Критерии лежат в [config/checklist.json](config/checklist.json). Агент ставит `yes`/`no` и пишет короткое обоснование
   (зелёный и красный фон), а вверху показан вердикт. Клик по пункту просит агента переоценить его.
 - **Чат.** Сессия Claude продолжается через `--resume`. Если на диаграмме выбран блок, он уходит агенту как контекст.
@@ -28,7 +39,28 @@
 ## Запуск
 
 Нужны `cargo`, `node`, [`gh`](https://cli.github.com) (`gh auth login`) и `claude` (Claude Code, залогинен).
-Один раз: `npm install && npm --prefix frontend install`.
+Один раз: `npm install && npm --prefix frontend install` (команды `make` делают это сами).
+
+### Make
+
+```sh
+make            # список команд
+make dev        # разработка в браузере
+make desktop    # разработка в окне Tauri
+make serve      # продакшен-сборка на :7878
+make check      # typecheck, clippy, тесты
+make install    # gitprocess.app в /Applications
+```
+
+Релиз:
+
+```sh
+make version V=0.2.0   # сменить версию, затем commit и push в main
+make release           # локально собрать .app и .dmg в target/release/bundle/
+make publish           # собрать и создать GitHub Release с тегом v0.2.0 и .dmg
+```
+
+`.dmg` не подписан и не нотаризован, а сборка получается только под архитектуру вашей машины.
 
 ### Desktop-приложение (Tauri)
 
@@ -75,12 +107,13 @@ backend/src/
   lib.rs     build(Config) → axum Router; REST + /ws, /api/open, /api/restart
   env.rs     PATH из login shell для запуска из Finder
   main.rs    standalone-бинарник
+  repo.rs    ветки, fetch, worktree, stash
   git.rs     gh pr view → clone --filter=blob:none → fetch pull/N/head → worktree add --detach
   agent.rs   claude -p --output-format stream-json [--resume] → события чата
   watch.rs   notify следит за .prviz/*.json → мгновенный push в браузер
   state.rs   реестр workspace (~/.gitprocess/workspaces.json), логи чатов
 frontend/src/
-  App.tsx, api.ts, components/{Diagram,Checklist,Chat,Details,DiffViewer,Sidebar}.tsx
+  App.tsx, api.ts, components/{Diagram,Checklist,Chat,Details,DiffViewer,GitPanel,Sidebar}.tsx
 prompts/     common.md (формат диаграммы и чеклиста), review.md (процесс ревью), app.md (самомодификация)
 ```
 
@@ -90,7 +123,7 @@ prompts/     common.md (формат диаграммы и чеклиста), re
 
 ## Безопасность
 
-Код PR считается недоверенным. В режиме ревью агент запускается с `--setting-sources ""` (не подхватывает
+Код PR и веток считается недоверенным. В режиме ревью (PR, локальный репозиторий, ветка) агент запускается с `--setting-sources ""` (не подхватывает
 ваши настройки и `.claude/` из PR), `--strict-mcp-config` и `--permission-mode dontAsk`. Разрешены только чтение,
 `git diff/log/show/blame`, `gh pr view/diff` и запись в `.prviz/`. Собирать или запускать код PR агент не может.
 Вывод агента рендерится как markdown без сырого HTML.

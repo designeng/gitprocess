@@ -166,3 +166,21 @@ button.stop { border-color: var(--removed); color: var(--removed); }
 .code .add { background: rgba(63,185,80,.15); color: #7ee787; }
 .code .del { background: rgba(248,81,73,.15); color: #ffa198; }
 .code .hunk { color: var(--accent); }
+
+/* git panel */
+.git-msg { white-space: pre-wrap; max-height: 20%; overflow: auto; }
+.git-body { overflow: auto; flex: 1; padding: 12px; }
+.git-body table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+.git-body th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; }
+.git-body th, .git-body td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.git-body td code { word-break: break-all; }
+.git-body .pill { margin-left: 6px; }
+.nowrap { white-space: nowrap; }
+.subject { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.actions { text-align: right; white-space: nowrap; }
+.actions button { margin-left: 4px; }
+.ahead { color: var(--added); }
+.behind { color: var(--modified); }
+.stash-form { display: flex; gap: 6px; }
+.stash-form button { white-space: nowrap; }
+.center-head .title button { padding: 0 8px; font-weight: 400; }

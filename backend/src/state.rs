@@ -26,6 +26,7 @@ impl AppState {
     pub fn new(home: PathBuf, app_root: PathBuf) -> Result<Self> {
         std::fs::create_dir_all(home.join("repos"))?;
         std::fs::create_dir_all(home.join("worktrees"))?;
+        let home = home.canonicalize()?;
         let (tx, _) = broadcast::channel(1024);
         let mut list: Vec<Workspace> = std::fs::read_to_string(home.join("workspaces.json"))
             .ok()
@@ -47,6 +48,7 @@ impl AppState {
                     base_ref: None,
                     base_sha: None,
                     session_id: None,
+                    repo_path: None,
                     created_at: crate::models::now_ms(),
                 },
             ),
@@ -104,6 +106,15 @@ impl AppState {
         self.workspaces.lock().unwrap().retain(|w| w.id != id);
         let _ = self.save();
         self.broadcast_workspaces();
+    }
+
+    /// Stop the agent, drop the chat log and unregister. Files on disk stay.
+    pub fn forget(&self, id: &str) {
+        if let Some(tx) = self.running.lock().unwrap().remove(id) {
+            let _ = tx.send(());
+        }
+        let _ = std::fs::remove_file(self.home.join("chats").join(format!("{id}.jsonl")));
+        self.remove(id);
     }
 
     pub fn busy_ids(&self) -> Vec<String> {

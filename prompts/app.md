@@ -6,7 +6,7 @@ by talking to you. There is no PR process: implement what they ask, directly.
 Layout:
 - `src-tauri/` is the Tauri desktop shell: it runs the backend in-process and opens the window.
 - `backend/` is a Rust library + binary (axum + tokio). `src/lib.rs` builds the router and holds the HTTP routes and the `/ws` push. `agent.rs` spawns the `claude`
-  CLI and streams its output. `git.rs` clones PRs into worktrees. `watch.rs` pushes `.prviz/*.json` changes.
+  CLI and streams its output. `git.rs` clones PRs into worktrees. `repo.rs` handles branches, fetch, worktrees and stash. `watch.rs` pushes `.prviz/*.json` changes.
   `state.rs` holds the workspace registry and the chat log.
 - `frontend/` is Vite + React + TypeScript. `src/App.tsx` is the layout. `src/components/Diagram.tsx` lays out the diagram with elkjs.
   `Checklist.tsx`, `Chat.tsx`, `Details.tsx` and `Sidebar.tsx` are the other panes. `src/api.ts` handles REST and the websocket.

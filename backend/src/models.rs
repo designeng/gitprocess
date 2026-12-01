@@ -9,6 +9,10 @@ use std::path::PathBuf;
 pub enum Kind {
     Pr,
     App,
+    /// A local repository, in the user's own checkout.
+    Repo,
+    /// One branch of a repository, in a worktree owned by gitprocess.
+    Branch,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -31,6 +35,9 @@ pub struct Workspace {
     /// Claude Code session id, used with `--resume` so the conversation continues.
     #[serde(default)]
     pub session_id: Option<String>,
+    /// Primary checkout of a `Branch` workspace's repository.
+    #[serde(default)]
+    pub repo_path: Option<PathBuf>,
     #[serde(default)]
     pub created_at: u64,
 }

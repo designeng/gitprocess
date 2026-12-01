@@ -7,6 +7,7 @@ import Diagram from './components/Diagram'
 import Details from './components/Details'
 import Chat from './components/Chat'
 import DiffViewer from './components/DiffViewer'
+import GitPanel from './components/GitPanel'
 
 function findNode(nodes: DNode[] | undefined, id: string): DNode | undefined {
   for (const n of nodes ?? []) {
@@ -25,6 +26,7 @@ export default function App() {
   const [chat, setChat] = useState<ChatEvent[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [diffPath, setDiffPath] = useState<string | null>(null)
+  const [gitOpen, setGitOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async (id: string) => {
@@ -49,6 +51,7 @@ export default function App() {
 
   useEffect(() => {
     setDiffPath(null)
+    setGitOpen(false)
     localStorage.setItem('ws', current)
     history.replaceState(null, '', `#${current}`)
     setSelected(null)
@@ -101,8 +104,12 @@ export default function App() {
         onSelect={setCurrent}
         onStartReview={startReview}
         onRemove={async (id) => {
-          await api.remove(id)
-          if (id === current) setCurrent('app')
+          try {
+            await api.remove(id)
+            if (id === current) setCurrent('app')
+          } catch (e) {
+            setError(String(e))
+          }
         }}
       />
       <Checklist
@@ -114,6 +121,9 @@ export default function App() {
         <header className="center-head">
           <div className="title">
             {ws?.title ?? current}
+            <button onClick={() => setGitOpen(true)} title="Branches, worktrees, stash">
+              ⎇ Git
+            </button>
             {ws?.url && (
               <a href={ws.url} target="_blank" rel="noreferrer">
                 ↗ GitHub
@@ -140,6 +150,14 @@ export default function App() {
         onSend={send}
         onStop={() => api.stop(current)}
       />
+      {gitOpen && (
+        <GitPanel
+          workspace={current}
+          onClose={() => setGitOpen(false)}
+          onOpen={(id) => (id === current ? load(id) : setCurrent(id))}
+          onRemovedWorkspace={(id) => id === current && setCurrent('app')}
+        />
+      )}
       {diffPath && <DiffViewer workspace={current} path={diffPath} onClose={() => setDiffPath(null)} />}
     </div>
   )

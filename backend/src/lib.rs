@@ -4,6 +4,7 @@
 mod agent;
 mod git;
 mod models;
+mod repo;
 mod state;
 mod watch;
 
@@ -101,6 +102,12 @@ pub fn build(cfg: Config) -> anyhow::Result<Router> {
         .route("/api/workspaces/{id}/checklist/reset", post(reset_checklist))
         .route("/api/workspaces/{id}/diff", get(diff))
         .route("/api/workspaces/{id}/file", get(file))
+        .route("/api/workspaces/{id}/git", get(git_overview))
+        .route("/api/workspaces/{id}/git/fetch", post(git_fetch))
+        .route("/api/workspaces/{id}/git/stash", post(git_stash))
+        .route("/api/workspaces/{id}/git/branch", post(git_branch))
+        .route("/api/workspaces/{id}/git/worktree/remove", post(git_worktree_remove))
+        .route("/api/workspaces/{id}/git/worktree/prune", post(git_prune))
         .with_state(state)
         .merge(api);
     let dist = app_root.join("frontend/dist");
@@ -156,7 +163,13 @@ struct CreateReq {
     pr: String,
 }
 async fn create(State(state): St, Json(req): Json<CreateReq>) -> ApiResult<Value> {
-    let id = git::start_review(state, &req.pr)?;
+    let input = req.pr.trim();
+    // A path opens a local repository; anything else is a PR reference.
+    let id = if input.starts_with('/') || input.starts_with("~/") {
+        repo::open_repo(&state, input).await?
+    } else {
+        git::start_review(state, input)?
+    };
     Ok(Json(json!({ "id": id })))
 }
 
@@ -209,6 +222,7 @@ async fn diff(State(state): St, Path(id): Path<String>, Query(q): Query<PathQ>) 
     let ws = state.get(&id).ok_or_else(|| anyhow::anyhow!("no such workspace"))?;
     let base = match ws.kind {
         Kind::Pr => ws.base_sha.clone().ok_or_else(|| anyhow::anyhow!("PR not ready yet"))?,
+        Kind::Repo | Kind::Branch => repo::refresh_base(&state, &ws).await?,
         Kind::App => "HEAD".into(),
     };
     if !ws.path.join(".git").exists() {
@@ -229,6 +243,51 @@ async fn file(State(state): St, Path(id): Path<String>, Query(q): Query<PathQ>) 
     let rel = safe_rel(q.path.as_deref().unwrap_or(""))?;
     let content = std::fs::read_to_string(ws.path.join(rel))?;
     Ok(Json(json!({ "content": content })))
+}
+
+async fn git_overview(State(state): St, Path(id): Path<String>) -> ApiResult<repo::Overview> {
+    Ok(Json(repo::overview(&state, &id).await?))
+}
+
+async fn git_fetch(State(state): St, Path(id): Path<String>) -> ApiResult<Value> {
+    repo::fetch(&state, &id).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct StashReq {
+    op: repo::StashOp,
+    sha: Option<String>,
+    message: Option<String>,
+}
+async fn git_stash(State(state): St, Path(id): Path<String>, Json(req): Json<StashReq>) -> ApiResult<Value> {
+    let out = repo::stash(&state, &id, req.op, req.sha.as_deref(), req.message.as_deref()).await?;
+    Ok(Json(json!({ "message": out })))
+}
+
+#[derive(Deserialize)]
+struct BranchReq {
+    branch: String,
+}
+async fn git_branch(State(state): St, Path(id): Path<String>, Json(req): Json<BranchReq>) -> ApiResult<Value> {
+    let new_id = repo::open_branch(&state, &id, &req.branch).await?;
+    Ok(Json(json!({ "id": new_id })))
+}
+
+#[derive(Deserialize)]
+struct RemoveWorktreeReq {
+    path: PathBuf,
+    #[serde(default)]
+    force: bool,
+}
+async fn git_worktree_remove(State(state): St, Path(id): Path<String>, Json(req): Json<RemoveWorktreeReq>) -> ApiResult<Value> {
+    repo::remove_worktree(&state, &id, &req.path, req.force).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn git_prune(State(state): St, Path(id): Path<String>) -> ApiResult<Value> {
+    repo::prune(&state, &id).await?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 async fn info(State(ctx): State<Ctx>) -> Json<Value> {

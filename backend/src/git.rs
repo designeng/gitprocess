@@ -11,16 +11,16 @@ use tokio::process::Command;
 pub async fn run(prog: &str, args: &[&str], cwd: Option<&Path>) -> Result<String> {
     let mut cmd = Command::new(prog);
     cmd.args(args);
+    // Nobody can answer a password prompt here: fail instead of hanging.
+    cmd.env("GIT_TERMINAL_PROMPT", "0");
     if let Some(c) = cwd {
         cmd.current_dir(c);
     }
     let out = cmd.output().await.with_context(|| format!("spawning {prog}"))?;
     if !out.status.success() {
-        bail!(
-            "{prog} {} failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&out.stderr).trim()
-        );
+        // Some git failures (stash conflicts) only explain themselves on stdout.
+        let both = [&out.stderr, &out.stdout].map(|b| String::from_utf8_lossy(b).trim().to_string());
+        bail!("{prog} {} failed: {}", args.join(" "), both.join("\n").trim());
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -67,6 +67,7 @@ pub fn start_review(state: Arc<AppState>, input: &str) -> Result<String> {
         base_ref: None,
         base_sha: None,
         session_id: None,
+        repo_path: None,
         created_at: now_ms(),
     });
     state.upsert(ws);
@@ -171,23 +172,36 @@ async fn prepare(state: &AppState, id: &str, repo: &str, n: u64) -> Result<bool>
     Ok(fresh)
 }
 
-/// Remove a PR worktree and forget the workspace.
+/// Forget a workspace. Only worktrees that gitprocess created are deleted;
+/// a local repository's files are never touched.
 pub async fn remove(state: &AppState, id: &str) -> Result<()> {
     let ws = state.get(id).ok_or_else(|| anyhow!("no such workspace"))?;
-    if ws.kind != Kind::Pr {
-        bail!("only PR workspaces can be removed");
-    }
+    let owner_repo = match ws.kind {
+        Kind::App => bail!("the app workspace can't be removed"),
+        Kind::Repo => None,
+        Kind::Pr => ws.repo.as_ref().map(|r| state.home.join("repos").join(r.replace('/', "__"))),
+        Kind::Branch => ws.repo_path.clone(),
+    };
     if let Some(tx) = state.running.lock().unwrap().remove(id) {
         let _ = tx.send(());
     }
-    if let Some(repo) = &ws.repo {
-        let mirror = state.home.join("repos").join(repo.replace('/', "__"));
-        let p = ws.path.to_string_lossy().to_string();
-        let _ = run("git", &["worktree", "remove", "--force", &p], Some(&mirror)).await;
+    let p = ws.path.to_string_lossy().to_string();
+    match ws.kind {
+        Kind::Pr => {
+            if let Some(dir) = &owner_repo {
+                let _ = run("git", &["worktree", "remove", "--force", &p], Some(dir)).await;
+            }
+            let _ = std::fs::remove_dir_all(&ws.path);
+        }
+        // No --force: a worktree with local edits must not vanish on one click.
+        Kind::Branch if ws.path.exists() => {
+            if let Some(dir) = &owner_repo {
+                run("git", &["worktree", "remove", &p], Some(dir)).await?;
+            }
+        }
+        _ => {}
     }
-    let _ = std::fs::remove_dir_all(&ws.path);
-    let _ = std::fs::remove_file(state.home.join("chats").join(format!("{id}.jsonl")));
-    state.remove(id);
+    state.forget(id);
     Ok(())
 }
 
