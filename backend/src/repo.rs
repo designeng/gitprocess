@@ -7,7 +7,6 @@ use crate::models::{Kind, Workspace, now_ms};
 use crate::state::AppState;
 use anyhow::{Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 /// Newest branches shown; ahead/behind costs one git call per branch.
@@ -73,6 +72,18 @@ pub enum StashOp {
 
 async fn git(dir: &Path, args: &[&str]) -> Result<String> {
     run("git", args, Some(dir)).await
+}
+
+/// The git dir shared by a repository and all its worktrees.
+pub async fn common_dir(dir: &Path) -> Result<PathBuf> {
+    let out = git(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).await?;
+    Ok(PathBuf::from(out.trim()).canonicalize()?)
+}
+
+/// Hold the lock of the repository `dir` belongs to while changing its refs,
+/// worktrees or stash: two workspaces of one repository may act at once.
+pub async fn lock_repo(state: &AppState, dir: &Path) -> Result<tokio::sync::OwnedMutexGuard<()>> {
+    Ok(state.repo_lock(&common_dir(dir).await?).lock_owned().await)
 }
 
 fn workspace(state: &AppState, id: &str) -> Result<Workspace> {
@@ -197,6 +208,7 @@ async fn stashes(dir: &Path) -> Result<Vec<Stash>> {
 
 pub async fn fetch(state: &AppState, id: &str) -> Result<()> {
     let ws = workspace(state, id)?;
+    let _lock = lock_repo(state, &ws.path).await?;
     git(&ws.path, &["fetch", "--all", "--prune"]).await?;
     Ok(())
 }
@@ -207,6 +219,8 @@ pub async fn stash(state: &AppState, id: &str, op: StashOp, sha: Option<&str>, m
     if state.running.lock().unwrap().contains_key(id) {
         bail!("agent is working on this workspace — wait or press Stop");
     }
+    // refs/stash is shared by all worktrees of the repository.
+    let _lock = lock_repo(state, &ws.path).await?;
     if op == StashOp::Push {
         let mut args = vec!["stash", "push", "--include-untracked"];
         if let Some(m) = message.map(str::trim).filter(|m| !m.is_empty()) {
@@ -251,10 +265,20 @@ fn slug(s: &str) -> String {
     s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).take(60).collect()
 }
 
-fn hashed(parts: impl Hash) -> String {
-    let mut h = DefaultHasher::new();
-    parts.hash(&mut h);
-    format!("{:08x}", h.finish() as u32)
+/// Short id suffix. FNV-1a, not `DefaultHasher`: ids are persisted, and std
+/// doesn't promise its hash stays the same across Rust releases.
+fn hashed(parts: &[&[u8]]) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for part in parts {
+        for &b in part.iter().chain(&[0u8]) {
+            h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+        }
+    }
+    format!("{:08x}", h as u32)
+}
+
+fn path_bytes(p: &Path) -> &[u8] {
+    p.as_os_str().as_encoded_bytes()
 }
 
 fn blank(id: String, kind: Kind, title: String, path: PathBuf) -> Workspace {
@@ -270,6 +294,7 @@ fn blank(id: String, kind: Kind, title: String, path: PathBuf) -> Workspace {
         base_sha: None,
         session_id: None,
         repo_path: None,
+        branch: None,
         created_at: now_ms(),
     }
 }
@@ -298,7 +323,7 @@ pub async fn open_repo(state: &AppState, input: &str) -> Result<String> {
         return Ok(ws.id);
     }
     let name = dir_name(&top);
-    let id = format!("{}-repo-{}", slug(&name), hashed(&top));
+    let id = format!("{}-repo-{}", slug(&name), hashed(&[path_bytes(&top)]));
     register(state, blank(id, Kind::Repo, name, top)).await
 }
 
@@ -311,17 +336,32 @@ pub async fn open_branch(state: &AppState, id: &str, full: &str) -> Result<Strin
     }
     git(&ws.path, &["show-ref", "--verify", "--quiet", full]).await.map_err(|_| anyhow!("no such branch: {full}"))?;
 
+    let _lock = lock_repo(state, &ws.path).await?;
     let main = worktrees(state, &ws.path).await?.remove(0).path;
     let name = match &ws.repo {
         Some(r) => r.clone(),
         None => dir_name(&main),
     };
     let branch = short_ref(full);
-    let new_id = format!("{}-br-{}-{}", slug(&name), slug(branch), hashed((&main, full)));
+    let title = format!("{name} · {branch}");
+    // Found by what it is, not by id; workspaces saved before `branch`
+    // existed are recognized by their title.
+    let known = state.workspaces.lock().unwrap().iter().find(|w| {
+        w.kind == Kind::Branch
+            && w.repo_path.as_deref() == Some(main.as_path())
+            && match &w.branch {
+                Some(b) => b == full,
+                None => w.title == title,
+            }
+    }).cloned();
+    let new_id = match &known {
+        Some(w) => w.id.clone(),
+        None => format!("{}-br-{}-{}", slug(&name), slug(branch), hashed(&[path_bytes(&main), full.as_bytes()])),
+    };
     if state.running.lock().unwrap().contains_key(&new_id) {
         return Ok(new_id);
     }
-    let existing = state.get(&new_id).filter(|w| w.path.join(".git").exists());
+    let existing = known.or_else(|| state.get(&new_id)).filter(|w| w.path.join(".git").exists());
     let target = match &existing {
         Some(w) => {
             git(&w.path, &["checkout", "--detach", full]).await?;
@@ -334,8 +374,9 @@ pub async fn open_branch(state: &AppState, id: &str, full: &str) -> Result<Strin
             dir.canonicalize()?
         }
     };
-    let mut new = existing.unwrap_or_else(|| blank(new_id, Kind::Branch, format!("{name} · {branch}"), target));
+    let mut new = existing.unwrap_or_else(|| blank(new_id, Kind::Branch, title, target));
     new.repo_path = Some(main);
+    new.branch = Some(full.to_string());
     register(state, new).await
 }
 
@@ -355,6 +396,7 @@ pub async fn remove_worktree(state: &AppState, id: &str, path: &Path, force: boo
     if owner.as_ref().is_some_and(|w| state.running.lock().unwrap().contains_key(&w.id)) {
         bail!("agent is working in this worktree — wait or press Stop");
     }
+    let _lock = lock_repo(state, &ws.path).await?;
     // Run from the primary checkout: `path` may be the current workspace itself.
     let main = worktrees(state, &ws.path).await?.remove(0).path;
     let p = path.to_string_lossy().into_owned();
@@ -372,6 +414,7 @@ pub async fn remove_worktree(state: &AppState, id: &str, path: &Path, force: boo
 
 pub async fn prune(state: &AppState, id: &str) -> Result<()> {
     let ws = workspace(state, id)?;
+    let _lock = lock_repo(state, &ws.path).await?;
     git(&ws.path, &["worktree", "prune"]).await?;
     Ok(())
 }
@@ -427,6 +470,65 @@ mod tests {
         std::fs::remove_file(wt.join("new.txt")).unwrap();
         crate::git::remove(&state, &br).await.unwrap();
         assert!(state.get(&br).is_none() && !wt.exists());
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[test]
+    fn ids_are_stable_across_builds() {
+        // A changed value here re-keys every saved branch workspace.
+        assert_eq!(hashed(&[b"/r", b"refs/heads/x"]), "adcc2f0b");
+    }
+
+    #[tokio::test]
+    async fn worktrees_share_the_repository_lock() {
+        let (tmp, repo, state) = fixture("lock").await;
+        sh(&repo, &["branch", "feature"]).await;
+        let id = open_repo(&state, repo.to_str().unwrap()).await.unwrap();
+        let br = open_branch(&state, &id, "refs/heads/feature").await.unwrap();
+        let wt = state.get(&br).unwrap().path;
+        assert_eq!(common_dir(&repo).await.unwrap(), common_dir(&wt).await.unwrap());
+
+        // While the repository is locked, no git operation on any of its worktrees runs.
+        let guard = lock_repo(&state, &wt).await.unwrap();
+        let st = state.clone();
+        let pending = tokio::spawn(async move { prune(&st, &id).await });
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(!pending.is_finished());
+        drop(guard);
+        pending.await.unwrap().unwrap();
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[tokio::test]
+    async fn reopening_a_branch_finds_its_workspace_by_ref() {
+        let (tmp, repo, state) = fixture("reopen").await;
+        sh(&repo, &["branch", "feature"]).await;
+        let id = open_repo(&state, repo.to_str().unwrap()).await.unwrap();
+        let br = open_branch(&state, &id, "refs/heads/feature").await.unwrap();
+        assert_eq!(state.get(&br).unwrap().branch.as_deref(), Some("refs/heads/feature"));
+
+        // A workspace saved by an older build: other id scheme, no `branch`.
+        let mut legacy = state.get(&br).unwrap();
+        state.forget(&br);
+        legacy.id = "legacy-id".into();
+        legacy.branch = None;
+        state.upsert(legacy.clone());
+        assert_eq!(open_branch(&state, &id, "refs/heads/feature").await.unwrap(), "legacy-id");
+        let w = state.get("legacy-id").unwrap();
+        assert_eq!((w.path, w.branch.as_deref()), (legacy.path, Some("refs/heads/feature")));
+        assert_eq!(state.workspaces.lock().unwrap().iter().filter(|w| w.kind == Kind::Branch).count(), 1);
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[tokio::test]
+    async fn update_saves_only_changes() {
+        let (tmp, _, state) = fixture("save").await;
+        let file = state.home.join("workspaces.json");
+        std::fs::remove_file(&file).unwrap();
+        state.update("app", |w| w.title = w.title.clone());
+        assert!(!file.exists());
+        state.update("app", |w| w.session_id = Some("s".into()));
+        assert!(file.exists() && !state.home.join("workspaces.json.tmp").exists());
         let _ = std::fs::remove_dir_all(tmp);
     }
 

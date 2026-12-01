@@ -15,7 +15,7 @@ pub enum Kind {
     Branch,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Workspace {
     pub id: String,
     pub kind: Kind,
@@ -38,6 +38,9 @@ pub struct Workspace {
     /// Primary checkout of a `Branch` workspace's repository.
     #[serde(default)]
     pub repo_path: Option<PathBuf>,
+    /// Full ref a `Branch` workspace follows (refs/heads/x, refs/remotes/origin/x).
+    #[serde(default)]
+    pub branch: Option<String>,
     #[serde(default)]
     pub created_at: u64,
 }

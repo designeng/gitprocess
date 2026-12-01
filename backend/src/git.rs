@@ -76,7 +76,9 @@ pub fn pr_id(repo: &str, n: u64) -> String {
 pub fn start_review(state: Arc<AppState>, input: &str) -> Result<String> {
     let (repo, n) = parse_pr(input).ok_or_else(|| anyhow!("can't parse PR reference: {input}"))?;
     let id = pr_id(&repo, n);
-    if state.running.lock().unwrap().contains_key(&id) {
+    // `running` is only set once the agent starts; `preparing` covers the
+    // clone/fetch before it, so a second click can't run them twice.
+    if state.running.lock().unwrap().contains_key(&id) || !state.preparing.lock().unwrap().insert(id.clone()) {
         bail!("{id} is busy");
     }
     let path = state.home.join("worktrees").join(&id);
@@ -93,6 +95,7 @@ pub fn start_review(state: Arc<AppState>, input: &str) -> Result<String> {
         base_sha: None,
         session_id: None,
         repo_path: None,
+        branch: None,
         created_at: now_ms(),
     });
     state.upsert(ws);
@@ -101,7 +104,10 @@ pub fn start_review(state: Arc<AppState>, input: &str) -> Result<String> {
     let id2 = id.clone();
     tokio::spawn(async move {
         st.chat(&id2, ChatEvent::new("system", format!("Fetching {repo}#{n}…")));
-        match prepare(&st, &id2, &repo, n).await {
+        let prepared = prepare(&st, &id2, &repo, n).await;
+        st.preparing.lock().unwrap().remove(&id2);
+        st.broadcast_workspaces();
+        match prepared {
             Ok(fresh) => {
                 let msg = if fresh {
                     "Review this pull request following your review workflow.".to_string()
@@ -134,6 +140,9 @@ async fn prepare(state: &AppState, id: &str, repo: &str, n: u64) -> Result<bool>
     let base = info["baseRefName"].as_str().unwrap_or("main").to_string();
 
     let mirror = state.home.join("repos").join(repo.replace('/', "__"));
+    // Several PRs of one repository share the mirror. Same key as
+    // `repo::lock_repo` gives for its worktrees, which may not exist yet.
+    let _lock = state.repo_lock(&mirror.join(".git")).lock_owned().await;
     if !mirror.exists() {
         state.chat(id, ChatEvent::new("system", format!("Cloning {repo} (blobless)…")));
         let m = mirror.to_string_lossy().to_string();
@@ -199,6 +208,9 @@ pub async fn remove(state: &AppState, id: &str) -> Result<()> {
         Kind::Pr => ws.repo.as_ref().map(|r| state.home.join("repos").join(r.replace('/', "__"))),
         Kind::Branch => ws.repo_path.clone(),
     };
+    if state.preparing.lock().unwrap().contains(id) {
+        bail!("this pull request is still being fetched — try again in a moment");
+    }
     // Git may refuse to remove a branch worktree, so don't cancel its agent first.
     if ws.kind == Kind::Branch && state.running.lock().unwrap().contains_key(id) {
         bail!("agent is working on this workspace — wait or press Stop");
@@ -206,6 +218,10 @@ pub async fn remove(state: &AppState, id: &str) -> Result<()> {
     if let Some(tx) = state.running.lock().unwrap().remove(id) {
         let _ = tx.send(());
     }
+    let _lock = match &owner_repo {
+        Some(dir) if dir.exists() => Some(crate::repo::lock_repo(state, dir).await?),
+        _ => None,
+    };
     let p = ws.path.to_string_lossy().to_string();
     match ws.kind {
         Kind::Pr => {

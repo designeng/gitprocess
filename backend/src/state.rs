@@ -2,10 +2,10 @@ use crate::models::{ChatEvent, Kind, ServerMsg, Workspace};
 use anyhow::{Context, Result};
 use notify::RecommendedWatcher;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tokio::sync::{broadcast, oneshot};
 
 pub struct AppState {
@@ -20,6 +20,13 @@ pub struct AppState {
     pub watcher: Mutex<Option<RecommendedWatcher>>,
     /// Last content seen per watched file, to drop duplicate fs events.
     pub last_seen: Mutex<HashMap<PathBuf, String>>,
+    /// PR workspaces being cloned/fetched, before their agent starts.
+    pub preparing: Mutex<HashSet<String>>,
+    /// One lock per git repository (keyed by its common git dir): clone, fetch,
+    /// worktree and stash operations on the same repository must not overlap.
+    repo_locks: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
+    /// Serializes writes of workspaces.json, so an older snapshot never wins.
+    save_lock: Mutex<()>,
 }
 
 impl AppState {
@@ -49,6 +56,7 @@ impl AppState {
                     base_sha: None,
                     session_id: None,
                     repo_path: None,
+                    branch: None,
                     created_at: crate::models::now_ms(),
                 },
             ),
@@ -61,16 +69,30 @@ impl AppState {
             running: Mutex::new(HashMap::new()),
             watcher: Mutex::new(None),
             last_seen: Mutex::new(HashMap::new()),
+            preparing: Mutex::new(HashSet::new()),
+            repo_locks: Mutex::new(HashMap::new()),
+            save_lock: Mutex::new(()),
         };
         state.save()?;
         state.migrate_legacy_state()?;
         Ok(state)
     }
 
+    /// Write through a temp file and rename, so a crash never leaves half a registry.
     pub fn save(&self) -> Result<()> {
+        let _guard = self.save_lock.lock().unwrap();
+        // Snapshot under the save lock: the last writer always has the newest list.
         let list = self.workspaces.lock().unwrap().clone();
-        std::fs::write(self.home.join("workspaces.json"), serde_json::to_string_pretty(&list)?)?;
+        let tmp = self.home.join("workspaces.json.tmp");
+        std::fs::write(&tmp, serde_json::to_string_pretty(&list)?)?;
+        std::fs::rename(tmp, self.home.join("workspaces.json"))?;
         Ok(())
+    }
+
+    /// The lock for the repository whose common git dir is `key`
+    /// (see `repo::lock_repo`).
+    pub fn repo_lock(&self, key: &Path) -> Arc<tokio::sync::Mutex<()>> {
+        self.repo_locks.lock().unwrap().entry(key.to_path_buf()).or_default().clone()
     }
 
     pub fn get(&self, id: &str) -> Option<Workspace> {
@@ -93,14 +115,23 @@ impl AppState {
         self.broadcast_workspaces();
     }
 
+    /// Saves only when `f` actually changed something: the agent calls this
+    /// for every line it streams.
     pub fn update(&self, id: &str, f: impl FnOnce(&mut Workspace)) {
-        {
+        let changed = {
             let mut list = self.workspaces.lock().unwrap();
-            if let Some(w) = list.iter_mut().find(|w| w.id == id) {
-                f(w);
+            match list.iter_mut().find(|w| w.id == id) {
+                Some(w) => {
+                    let before = w.clone();
+                    f(w);
+                    *w != before
+                }
+                None => false,
             }
+        };
+        if changed {
+            let _ = self.save();
         }
-        let _ = self.save();
     }
 
     pub fn remove(&self, id: &str) {
@@ -118,8 +149,11 @@ impl AppState {
         self.remove(id);
     }
 
+    /// Workspaces with a running agent or a PR still being fetched.
     pub fn busy_ids(&self) -> Vec<String> {
-        self.running.lock().unwrap().keys().cloned().collect()
+        let mut ids: Vec<String> = self.running.lock().unwrap().keys().cloned().collect();
+        ids.extend(self.preparing.lock().unwrap().iter().cloned());
+        ids
     }
 
     pub fn broadcast_workspaces(&self) {
