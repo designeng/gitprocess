@@ -24,6 +24,11 @@ Bash(cargo check:*),Bash(cargo build:*),Bash(cargo test:*),Bash(cargo add:*),\
 Bash(npm install:*),Bash(npm run build:*),Bash(npx tsc:*),\
 Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(ls:*)";
 
+/// git diff/log/show accept `--output <file>` (also `--output=<file>`), which
+/// would turn an allowed read into a write anywhere. Deny rules win over allow
+/// rules; git rejects abbreviations like `--out=`, so this covers every form.
+const DENIED_TOOLS: &str = "Bash(git *--output*)";
+
 pub fn send(state: Arc<AppState>, id: &str, text: String, context: Option<String>) -> Result<()> {
     let ws = state.get(id).ok_or_else(|| anyhow!("no such workspace"))?;
     let (cancel_tx, cancel_rx) = oneshot::channel();
@@ -117,6 +122,7 @@ async fn run(
         ]),
         Kind::App => cmd.args(["--permission-mode", "acceptEdits", "--allowedTools", &app_tools]),
     };
+    cmd.args(["--disallowedTools", DENIED_TOOLS]);
     cmd.arg("--add-dir").arg(&state_dir);
     if let Some(sid) = &ws.session_id {
         cmd.args(["--resume", sid]);

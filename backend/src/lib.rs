@@ -13,8 +13,9 @@ pub mod env;
 use crate::models::Kind;
 use crate::state::AppState;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::extract::{Path, Query, Request, State};
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -114,7 +115,50 @@ pub fn build(cfg: Config) -> anyhow::Result<Router> {
     let dist = app_root.join("frontend/dist");
     // Re-resolved per request, so `npm run build` by the agent shows up on reload.
     app = app.fallback_service(tower_http::services::ServeDir::new(dist));
-    Ok(app)
+    Ok(app.layer(middleware::from_fn(local_only)))
+}
+
+/// Binding to 127.0.0.1 doesn't stop a web page in the user's browser from
+/// calling us: cross-site requests carry a foreign Origin, and DNS rebinding
+/// carries a foreign Host. Accept only loopback names in both.
+async fn local_only(req: Request, next: Next) -> Response {
+    if !local_request(req.headers()) {
+        tracing::warn!("rejected non-local request to {}", req.uri().path());
+        return (StatusCode::FORBIDDEN, "forbidden").into_response();
+    }
+    next.run(req).await
+}
+
+fn local_request(h: &HeaderMap) -> bool {
+    let host_ok = h
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(loopback_authority);
+    // Same-origin GETs may omit Origin; anything present must be local.
+    let origin_ok = match h.get(header::ORIGIN).map(|v| v.to_str()) {
+        None => true,
+        Some(Ok(o)) => o
+            .strip_prefix("http://")
+            .or_else(|| o.strip_prefix("https://"))
+            .or_else(|| o.strip_prefix("tauri://"))
+            .is_some_and(loopback_authority),
+        Some(Err(_)) => false,
+    };
+    host_ok && origin_ok
+}
+
+/// `host[:port]` where host is a loopback name.
+fn loopback_authority(a: &str) -> bool {
+    let (host, rest) = match a.strip_prefix('[') {
+        Some(v6) => match v6.split_once(']') {
+            Some(parts) => parts,
+            None => return false,
+        },
+        None => a.find(':').map_or((a, ""), |i| a.split_at(i)),
+    };
+    let port_ok = rest.is_empty()
+        || rest.strip_prefix(':').is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    port_ok && matches!(host.to_ascii_lowercase().as_str(), "127.0.0.1" | "localhost" | "::1")
 }
 
 /// Serve on an already-bound listener until the process ends.
@@ -315,4 +359,44 @@ async fn restart(State(ctx): State<Ctx>) -> Json<Value> {
         hook();
     });
     Json(json!({ "restarting": true }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    fn headers(host: Option<&str>, origin: Option<&str>) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        if let Some(v) = host {
+            h.insert(header::HOST, HeaderValue::from_str(v).unwrap());
+        }
+        if let Some(v) = origin {
+            h.insert(header::ORIGIN, HeaderValue::from_str(v).unwrap());
+        }
+        h
+    }
+
+    #[test]
+    fn accepts_loopback() {
+        for host in ["127.0.0.1:7878", "localhost:5317", "localhost", "[::1]:7878", "LOCALHOST:1"] {
+            assert!(local_request(&headers(Some(host), None)), "{host}");
+        }
+        assert!(local_request(&headers(Some("127.0.0.1:7878"), Some("http://127.0.0.1:7878"))));
+        assert!(local_request(&headers(Some("localhost:5317"), Some("http://localhost:5317"))));
+    }
+
+    #[test]
+    fn rejects_foreign_host_or_origin() {
+        // DNS rebinding: the browser sends the attacker's name as Host.
+        assert!(!local_request(&headers(Some("evil.example:7878"), None)));
+        assert!(!local_request(&headers(Some("localhost.evil.example"), None)));
+        assert!(!local_request(&headers(Some("127.0.0.1:7878@evil"), None)));
+        assert!(!local_request(&headers(Some("[::1]x"), None)));
+        assert!(!local_request(&headers(None, None)));
+        // Cross-site page: correct Host, foreign Origin.
+        assert!(!local_request(&headers(Some("127.0.0.1:7878"), Some("https://evil.example"))));
+        assert!(!local_request(&headers(Some("127.0.0.1:7878"), Some("null"))));
+        assert!(!local_request(&headers(Some("127.0.0.1:7878"), Some("http://127.0.0.1.evil.example"))));
+    }
 }
