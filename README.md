@@ -1,7 +1,7 @@
 # gitprocess
 
-Персональный инструмент для визуального ревью PR и самомодифицирующееся приложение. Сделан по мотивам фрагмента видео 28:10–34:50.
-Бэкенд на Rust (axum), фронтенд на TypeScript (React + Vite + elkjs). В роли агента работает Claude Code CLI. Платформа: macOS.
+A personal tool for visual PR review and a self-modifying app. Inspired by a segment of a video (28:10–34:50).
+Backend in Rust (axum), frontend in TypeScript (React + Vite + elkjs). Claude Code CLI acts as the agent. Platform: macOS.
 
 ```
 ┌ Sidebar ──┬ Checklist ─┬──────── Diagram (ELK) ────────┬ Chat ─────────┐
@@ -10,150 +10,150 @@
 └───────────┴────────────┴───────────────────────────────┴───────────────┘
 ```
 
-## Что умеет
+## Features
 
-- **Ревью PR.** Вставьте `https://github.com/owner/repo/pull/123` или `owner/repo#123`. Бэкенд делает blobless-клон
-  в `~/.gitprocess/repos/` и создаёт `git worktree` на голове PR в `~/.gitprocess/worktrees/<id>`. Затем
-  он запускает агента с процессом ревью из [prompts/review.md](prompts/review.md).
-- **Диаграмма вместо текста.** Агент пишет `diagram.json`: компоненты, связи и вложенность, а статусы
-  `added/modified/removed/proposed` подсвечиваются цветом. Клик по блоку показывает описание и файлы, клик по файлу
-  открывает diff относительно merge-base. Кнопка «Break down into sub-boxes» просит агента детализировать блок.
-- **Выбор модели.** Select в заголовке панели Chat (`Default`, `opus`, `sonnet`, `haiku`) задаёт модель агента для
-  этого workspace; выбор хранится в `~/.gitprocess/state/<id>/settings.json` (API: `GET/PUT /api/workspaces/{id}/settings`,
-  неизвестный алиас → 400) и применяется со следующего сообщения. Приоритет: workspace > `GITPROCESS_MODEL` > модель CLI.
-- **Локальные репозитории и ветки.** Вставьте путь (`/path/to/repo` или `~/repo`) в то же поле, что и PR.
-  Кнопка **⎇ Git** в заголовке открывает:
-  - *Branches*: ahead/behind относительно базовой ветки и upstream, дата и тема последнего коммита. **Open**
-    открывает ветку в отдельном worktree (`detached HEAD`), ваша рабочая копия не меняется.
-    Повторный Open переводит worktree на свежий коммит ветки.
-  - *Worktrees*: список, удаление (с изменениями только через Force), prune.
-  - *Stash*: push (вместе с untracked), apply, pop, drop для текущего workspace.
+- **PR review.** Paste `https://github.com/owner/repo/pull/123` or `owner/repo#123`. The backend makes a blobless clone
+  in `~/.gitprocess/repos/` and creates a `git worktree` at the PR head in `~/.gitprocess/worktrees/<id>`. Then
+  it starts the agent with the review process from [prompts/review.md](prompts/review.md).
+- **A diagram instead of text.** The agent writes `diagram.json`: components, edges and nesting, with the statuses
+  `added/modified/removed/proposed` highlighted in color. Clicking a box shows its description and files; clicking a file
+  opens its diff against the merge-base. The "Break down into sub-boxes" button asks the agent to detail the box.
+- **Model choice.** The select in the Chat panel header (`Default`, `opus`, `sonnet`, `haiku`) sets the agent model for
+  this workspace. The choice is stored in `~/.gitprocess/state/<id>/settings.json` (API: `GET/PUT /api/workspaces/{id}/settings`,
+  unknown alias → 400) and applies from the next message. Precedence: workspace > `GITPROCESS_MODEL` > CLI model.
+- **Local repositories and branches.** Paste a path (`/path/to/repo` or `~/repo`) into the same field as a PR.
+  The **⎇ Git** button in the header opens:
+  - *Branches*: ahead/behind relative to the base branch and upstream, date and subject of the last commit. **Open**
+    opens the branch in a separate worktree (`detached HEAD`); your working copy is not touched.
+    Opening it again moves the worktree to the branch's latest commit.
+  - *Worktrees*: list, remove (with changes only via Force), prune.
+  - *Stash*: push (including untracked), apply, pop, drop for the current workspace.
   - **Fetch**: `git fetch --all --prune`.
 
-  В репозиторий приложение ничего своего не пишет. Крестик у локального репозитория только убирает
-  его из списка, файлы остаются.
-- **Несколько репозиториев.** Сайдбар группирует workspace по репозиторию. Репозиторий определяется по `origin`,
-  поэтому ваш checkout `owner/repo`, его ветки и PR этого репозитория попадают в одну группу. Без `origin`
-  группой считается сам репозиторий (его общий `.git`). Крестик у группы со второго нажатия удаляет все её
-  workspace. Worktree с незакоммиченными правками и workspace с работающим агентом остаются, ошибка их перечисляет.
-  Ваш checkout только убирается из списка. Git-операции одного репозитория выполняются по очереди.
-- **Вкладки.** Workspace открываются во вкладках, в том числе из разных репозиториев. Диаграмма, чеклист, чат
-  и выбранный блок вкладки остаются в памяти и обновляются в фоне. Синяя точка на вкладке и в сайдбаре значит,
-  что агент ответил, пока вы смотрели другое. Средний клик закрывает вкладку. Набор вкладок сохраняется между запусками.
-- **Настройки репозитория.** Шестерёнка у группы в сайдбаре открывает настройки этого репозитория: свой чеклист,
-  дополнительные инструкции агенту, модель и дополнительные разрешённые инструменты (например `Bash(cargo test:*)`).
-  Пустое поле означает настройку приложения по умолчанию. Настройки хранятся в `~/.gitprocess/config/<repo>/`
-  (`checklist.json`, `prompt.md`, `settings.json`), а не в самом репозитории, поэтому PR не может поменять правила
-  своего ревью. Они остаются и после удаления репозитория из списка. Учтите, что PR и чужие ветки содержат чужой код,
-  и правило вроде `cargo test` его запустит.
-- **Очередь агентов.** Одновременно работает не больше `GITPROCESS_MAX_AGENTS` агентов (по умолчанию 3) во всех
-  репозиториях. Остальные ждут в очереди (⏳ на вкладке и в сайдбаре). Stop снимает задачу с очереди.
-- **Чеклист.** Критерии лежат в [config/checklist.json](config/checklist.json). Агент ставит `yes`/`no` и пишет короткое обоснование
-  (зелёный и красный фон), а вверху показан вердикт. Клик по пункту просит агента переоценить его.
-- **Отчёт и публикация ревью.** `GET /api/workspaces/<id>/report` собирает markdown-отчёт из чеклиста (вердикт
-  и таблица) и изменённых блоков диаграммы с их файлами. Для PR его можно отправить на GitHub как ревью
-  (comment, approve или request changes) через `gh pr review --body-file -`. Текст передаётся через stdin.
-- **Чат.** Сессия Claude продолжается через `--resume`. Если на диаграмме выбран блок, он уходит агенту как контекст.
-- **Самомодификация.** Workspace «gitprocess (this app)» запускает агента в исходниках этого приложения.
-  Например: «propose a dark/light theme toggle» добавит на диаграмму `proposed`-блоки, а «implement» напишет код.
-  Фронтенд обновится через Vite HMR. После правок бэкенда нажмите **Restart backend**: `dev.sh` пересоберёт его и запустит заново.
+  The app writes nothing of its own into the repository. The × next to a local repository only removes
+  it from the list; the files stay.
+- **Multiple repositories.** The sidebar groups workspaces by repository. A repository is identified by `origin`,
+  so your `owner/repo` checkout, its branches and PRs of that repository land in one group. Without `origin`
+  the repository itself (its shared `.git`) is the group. The × on a group, on the second click, removes all its
+  workspaces. Worktrees with uncommitted changes and workspaces with a running agent are kept, and the error lists them.
+  Your own checkout is only removed from the list. Git operations on one repository run one at a time.
+- **Tabs.** Workspaces open in tabs, including from different repositories. A tab's diagram, checklist, chat
+  and selected box stay in memory and update in the background. A blue dot on a tab and in the sidebar means
+  the agent replied while you were looking elsewhere. Middle-click closes a tab. The set of tabs persists between launches.
+- **Repository settings.** The gear on a sidebar group opens that repository's settings: its own checklist,
+  extra instructions for the agent, the model and extra allowed tools (for example `Bash(cargo test:*)`).
+  An empty field means the app default. Settings are stored in `~/.gitprocess/config/<repo>/`
+  (`checklist.json`, `prompt.md`, `settings.json`), not in the repository itself, so a PR cannot change the rules
+  of its own review. They remain after the repository is removed from the list. Keep in mind that PRs and other people's branches contain
+  other people's code, and a rule like `cargo test` will run it.
+- **Agent queue.** At most `GITPROCESS_MAX_AGENTS` agents (3 by default) run at once across all
+  repositories. The rest wait in a queue (⏳ on the tab and in the sidebar). Stop removes a task from the queue.
+- **Checklist.** Criteria live in [config/checklist.json](config/checklist.json). The agent sets `yes`/`no` and writes a short rationale
+  (green and red background), and the verdict is shown at the top. Clicking an item asks the agent to re-evaluate it.
+- **Review report and publishing.** `GET /api/workspaces/<id>/report` builds a markdown report from the checklist (verdict
+  and table) and the changed diagram boxes with their files. For a PR it can be posted to GitHub as a review
+  (comment, approve or request changes) via `gh pr review --body-file -`. The text is passed through stdin.
+- **Chat.** The Claude session continues via `--resume`. If a box is selected on the diagram, it is sent to the agent as context.
+- **Self-modification.** The "gitprocess (this app)" workspace runs the agent in this app's source code.
+  For example, "propose a dark/light theme toggle" adds `proposed` boxes to the diagram, and "implement" writes the code.
+  The frontend updates via Vite HMR. After backend changes, press **Restart backend**: `dev.sh` rebuilds and restarts it.
 
-## Запуск
+## Running
 
-Нужны `cargo`, `node`, [`gh`](https://cli.github.com) (`gh auth login`) и `claude` (Claude Code, залогинен).
-Один раз: `npm install && npm --prefix frontend install` (команды `make` делают это сами).
+You need `cargo`, `node`, [`gh`](https://cli.github.com) (`gh auth login`) and `claude` (Claude Code, logged in).
+Once: `npm install && npm --prefix frontend install` (the `make` targets do this themselves).
 
 ### Make
 
 ```sh
-make            # список команд
-make dev        # разработка в браузере
-make desktop    # разработка в окне Tauri
-make serve      # продакшен-сборка на :7878
-make check      # typecheck, clippy, тесты
-make install    # gitprocess.app в /Applications
+make            # list commands
+make dev        # development in the browser
+make desktop    # development in a Tauri window
+make serve      # production build on :7878
+make check      # typecheck, clippy, tests
+make install    # gitprocess.app into /Applications
 ```
 
-Релиз:
+Release:
 
 ```sh
-make version V=0.2.0   # сменить версию, затем commit и push в main
-make release           # локально собрать .app и .dmg в target/release/bundle/
-make publish           # собрать и создать GitHub Release с тегом v0.2.0 и .dmg
+make version V=0.2.0   # bump the version, then commit and push to main
+make release           # build the .app and .dmg locally into target/release/bundle/
+make publish           # build and create a GitHub Release with tag v0.2.0 and the .dmg
 ```
 
-`.dmg` не подписан и не нотаризован, а сборка получается только под архитектуру вашей машины.
+The `.dmg` is neither signed nor notarized, and the build targets only your machine's architecture.
 
-### Desktop-приложение (Tauri)
+### Desktop app (Tauri)
 
 ```sh
-npm run desktop:install  # собрать gitprocess.app и положить в /Applications
-npm run desktop:dev      # режим разработки: окно Tauri + Vite HMR (для самомодификации)
-npm run desktop:dmg      # .dmg (скрипт управляет Finder: нужно разрешение Automation)
+npm run desktop:install  # build gitprocess.app and install it to /Applications
+npm run desktop:dev      # dev mode: Tauri window + Vite HMR (for self-modification)
+npm run desktop:dmg      # .dmg (the script drives Finder: needs Automation permission)
 ```
 
-- Бэкенд работает **внутри** процесса приложения на случайном loopback-порту, отдельный сервер не нужен.
-  Окно открывает UI, который отдаёт этот бэкенд.
-- Приложение, запущенное из Finder или Dock, само берёт PATH из вашего login shell (zsh/bash/fish),
-  поэтому `claude`, `gh`, `cargo` и `npm` находятся.
-- Ссылки (GitHub и ссылки в ответах агента) открываются в браузере по умолчанию.
-- Самомодификация полностью работает в `desktop:dev`. Фронтенд обновляется через HMR, а **Restart backend**
-  пересобирает Rust и перезапускает окно. Скрипт запускает `tauri dev --no-watch`, чтобы правки агента
-  в `backend/` не перезапускали приложение посреди его работы.
-  В собранном `.app` агент тоже правит исходники в checkout, из которого собрано приложение. Правки
-  фронтенда подхватятся после `npm --prefix frontend run build` и перезагрузки окна (⌘R), правки Rust — после `npm run desktop:install`.
+- The backend runs **inside** the app process on a random loopback port; no separate server is needed.
+  The window opens the UI served by that backend.
+- When launched from Finder or the Dock, the app picks up PATH from your login shell (zsh/bash/fish),
+  so `claude`, `gh`, `cargo` and `npm` are found.
+- Links (GitHub and links in agent replies) open in the default browser.
+- Self-modification fully works in `desktop:dev`. The frontend updates via HMR, and **Restart backend**
+  rebuilds the Rust code and restarts the window. The script runs `tauri dev --no-watch` so that the agent's edits
+  in `backend/` don't restart the app in the middle of its work.
+  In the built `.app` the agent also edits the sources in the checkout the app was built from. Frontend
+  changes are picked up after `npm --prefix frontend run build` and a window reload (⌘R), Rust changes after `npm run desktop:install`.
 
-### В браузере (без Tauri)
+### In the browser (without Tauri)
 
 ```sh
-./scripts/dev.sh        # backend :7878 + UI http://localhost:5317 (откроется сам)
+./scripts/dev.sh        # backend :7878 + UI http://localhost:5317 (opens automatically)
 ```
 
-Переменные окружения:
+Environment variables:
 
-| Переменная | По умолчанию | Назначение |
+| Variable | Default | Purpose |
 |---|---|---|
-| `GITPROCESS_MODEL` | модель CLI по умолчанию | например `sonnet`, `haiku`, `opus`; выбор в UI (см. выше) и модель в настройках репозитория приоритетнее |
-| `GITPROCESS_MAX_AGENTS` | `3` | сколько агентов работает одновременно, остальные ждут в очереди |
-| `GITPROCESS_HOME` | `~/.gitprocess` | клоны, worktree, логи чатов |
-| `GITPROCESS_ADDR` | `127.0.0.1:7878` | адрес бэкенда |
-| `GITPROCESS_UI_PORT` | `5317` | порт Vite |
-| `GITPROCESS_CLAUDE` | `claude` | путь к CLI |
+| `GITPROCESS_MODEL` | CLI default model | e.g. `sonnet`, `haiku`, `opus`; the UI choice (see above) and the repository settings model take precedence |
+| `GITPROCESS_MAX_AGENTS` | `3` | how many agents run at once; the rest wait in a queue |
+| `GITPROCESS_HOME` | `~/.gitprocess` | clones, worktrees, chat logs |
+| `GITPROCESS_ADDR` | `127.0.0.1:7878` | backend address |
+| `GITPROCESS_UI_PORT` | `5317` | Vite port |
+| `GITPROCESS_CLAUDE` | `claude` | path to the CLI |
 
-Продакшен-сборка: `cd frontend && npm run build`, затем бэкенд сам раздаёт `frontend/dist` на :7878.
+Production build: `cd frontend && npm run build`, after which the backend serves `frontend/dist` on :7878 itself.
 
-## Как это устроено
+## How it works
 
 ```
-src-tauri/   Tauri-оболочка: поднимает бэкенд в процессе, открывает окно, Restart = пересборка (dev) / app.restart() (release)
+src-tauri/   Tauri shell: runs the backend in-process, opens the window, Restart = rebuild (dev) / app.restart() (release)
 backend/src/
   lib.rs     build(Config) → axum Router; REST + /ws, /api/open, /api/restart
-  env.rs     PATH из login shell для запуска из Finder
-  main.rs    standalone-бинарник
-  repo.rs    ветки, fetch, worktree, stash
-  review.rs  markdown-отчёт из диаграммы и чеклиста → gh pr review
+  env.rs     PATH from the login shell when launched from Finder
+  main.rs    standalone binary
+  repo.rs    branches, fetch, worktree, stash
+  review.rs  markdown report from the diagram and checklist → gh pr review
   git.rs     gh pr view → clone --filter=blob:none → fetch pull/N/head → worktree add --detach
-  agent.rs   claude -p --output-format stream-json [--resume] → события чата
-  watch.rs   notify следит за ~/.gitprocess/state/*/*.json → мгновенный push в браузер
-  state.rs   реестр workspace (~/.gitprocess/workspaces.json), логи чатов
+  agent.rs   claude -p --output-format stream-json [--resume] → chat events
+  watch.rs   notify watches ~/.gitprocess/state/*/*.json → instant push to the browser
+  state.rs   workspace registry (~/.gitprocess/workspaces.json), chat logs
 frontend/src/
   App.tsx, api.ts, components/{Diagram,Checklist,Chat,Details,DiffViewer,GitPanel,Sidebar}.tsx
-prompts/     common.md (формат диаграммы и чеклиста), review.md (процесс ревью), app.md (самомодификация)
+prompts/     common.md (diagram and checklist format), review.md (review process), app.md (self-modification)
 ```
 
-Агент общается с UI через файлы: он редактирует `diagram.json` и `checklist.json` в `~/.gitprocess/state/<workspace>/` обычными
-инструментами Edit/Write, а бэкенд замечает изменения и пушит их по WebSocket. Промпты и конфиг перечитываются на каждое
-сообщение, поэтому процесс ревью можно менять прямо через чат.
+The agent talks to the UI through files: it edits `diagram.json` and `checklist.json` in `~/.gitprocess/state/<workspace>/` with the regular
+Edit/Write tools, and the backend notices the changes and pushes them over WebSocket. Prompts and config are re-read on every
+message, so the review process can be changed right from the chat.
 
-Диаграммы и чеклисты лежат в данных приложения, а не в репозиториях. Крестик убирает workspace из списка,
-но его папка состояния остаётся и подхватится, если открыть тот же PR, репозиторий или ветку снова.
-Состояние из старых `.prviz/` копируется при первом запуске.
+Diagrams and checklists live in the app's data, not in the repositories. The × removes a workspace from the list,
+but its state folder remains and is picked up again if you open the same PR, repository or branch.
+State from old `.prviz/` folders is copied on first launch.
 
-## Безопасность
+## Security
 
-Код PR и веток считается недоверенным. В режиме ревью (PR, локальный репозиторий, ветка) агент запускается с `--setting-sources ""` (не подхватывает
-ваши настройки и `.claude/` из PR), `--strict-mcp-config` и `--permission-mode dontAsk`. Разрешены только чтение,
-`git diff/log/show/blame`, `gh pr view/diff` и запись в свою папку состояния. Собирать или запускать код PR агент не может.
-Вывод агента рендерится как markdown без сырого HTML.
+PR and branch code is treated as untrusted. In review mode (PR, local repository, branch) the agent runs with `--setting-sources ""` (it doesn't pick up
+your settings or `.claude/` from the PR), `--strict-mcp-config` and `--permission-mode dontAsk`. Only reading,
+`git diff/log/show/blame`, `gh pr view/diff` and writing to its own state folder are allowed. The agent cannot build or run PR code.
+Agent output is rendered as markdown without raw HTML.
 
-В workspace приложения агент работает с вашими обычными настройками Claude Code и `acceptEdits`: это ваш собственный код.
+In the app's own workspace the agent runs with your regular Claude Code settings and `acceptEdits`: it's your own code.
