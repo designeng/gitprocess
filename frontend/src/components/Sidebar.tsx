@@ -38,20 +38,33 @@ export default function Sidebar(p: Props) {
     localStorage.setItem('collapsed', JSON.stringify(next))
   }
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!pr.trim()) return
+  /** Run an opening action with the form locked and its error shown below. */
+  const attempt = async (action: () => Promise<void>) => {
     setPending(true)
+    setErr(null)
     try {
-      await onStartReview(pr.trim())
-      setPr('')
-      setErr(null)
+      await action()
     } catch (e) {
       setErr(String(e))
     } finally {
       setPending(false)
     }
   }
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!pr.trim()) return
+    await attempt(async () => {
+      await onStartReview(pr.trim())
+      setPr('')
+    })
+  }
+
+  const pickDirectory = () =>
+    attempt(async () => {
+      const { path } = await api.pickDirectory()
+      if (path) await onStartReview(path)
+    })
 
   const app = workspaces.filter((w) => w.kind === 'app')
   const groups = repos
@@ -100,7 +113,12 @@ export default function Sidebar(p: Props) {
           title="A pull request, or the path of a local repository"
           disabled={pending}
         />
-        <button disabled={pending || !pr.trim()}>Open</button>
+        <div className="actions-row">
+          <button disabled={pending || !pr.trim()}>Open</button>
+          <button type="button" disabled={pending} onClick={pickDirectory} title="Choose a local repository folder">
+            📁 Folder…
+          </button>
+        </div>
         {err && <div className="err">{err}</div>}
       </form>
       <ul className="ws-list">

@@ -96,6 +96,7 @@ pub fn build(cfg: Config) -> anyhow::Result<Router> {
     let api = Router::new()
         .route("/api/info", get(info))
         .route("/api/open", post(open_url))
+        .route("/api/pick-directory", post(pick_directory))
         .route("/api/restart", post(restart))
         .with_state(ctx);
 
@@ -424,6 +425,23 @@ async fn open_url(Json(req): Json<OpenReq>) -> ApiResult<Value> {
     Ok(Json(json!({ "ok": true })))
 }
 
+/// Ask for a folder with the native macOS dialog. A web page can't learn a full
+/// path, and the backend runs on the user's machine. `path` is null on cancel.
+async fn pick_directory() -> ApiResult<Value> {
+    // `activate` brings the dialog in front of the app or browser window.
+    let args = ["-e", "activate", "-e", r#"POSIX path of (choose folder with prompt "Choose a git repository")"#];
+    Ok(Json(json!({ "path": picked(git::run("osascript", &args, None).await)? })))
+}
+
+/// AppleScript reports a pressed Cancel as error -128.
+fn picked(out: anyhow::Result<String>) -> anyhow::Result<Option<String>> {
+    match out {
+        Ok(path) => Ok(Some(path.trim_end_matches('\n').to_string())),
+        Err(e) if e.to_string().contains("(-128)") => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 async fn restart(State(ctx): State<Ctx>) -> Json<Value> {
     let hook = ctx.on_restart.clone();
     tokio::spawn(async move {
@@ -458,6 +476,14 @@ mod tests {
         let v = res.headers().get(header::CONTENT_SECURITY_POLICY).unwrap().to_str().unwrap();
         assert_eq!(v, CSP);
         assert!(v.contains("frame-ancestors 'none'") && v.contains("object-src 'none'"));
+    }
+
+    #[test]
+    fn picked_directory_or_cancel() {
+        assert_eq!(picked(Ok("/Users/a/my repo /\n".into())).unwrap().as_deref(), Some("/Users/a/my repo /"));
+        let cancel = anyhow::anyhow!("osascript failed: execution error: User canceled. (-128)");
+        assert_eq!(picked(Err(cancel)).unwrap(), None);
+        assert!(picked(Err(anyhow::anyhow!("spawning osascript"))).is_err());
     }
 
     #[test]

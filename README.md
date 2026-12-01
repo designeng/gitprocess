@@ -21,7 +21,8 @@ Backend in Rust (axum), frontend in TypeScript (React + Vite + elkjs). Claude Co
 - **Model choice.** The select in the Chat panel header (`Default`, `opus`, `sonnet`, `haiku`) sets the agent model for
   this workspace. The choice is stored in `~/.gitprocess/state/<id>/settings.json` (API: `GET/PUT /api/workspaces/{id}/settings`,
   unknown alias → 400) and applies from the next message. Precedence: workspace > `GITPROCESS_MODEL` > CLI model.
-- **Local repositories and branches.** Paste a path (`/path/to/repo` or `~/repo`) into the same field as a PR.
+- **Local repositories and branches.** Press **📁 Folder…** and choose the repository in the macOS dialog, or paste
+  its path (`/path/to/repo` or `~/repo`) into the same field as a PR.
   The **⎇ Git** button in the header opens:
   - *Branches*: ahead/behind relative to the base branch and upstream, date and subject of the last commit. **Open**
     opens the branch in a separate worktree (`detached HEAD`); your working copy is not touched.
