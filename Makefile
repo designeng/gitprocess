@@ -4,7 +4,11 @@ VERSION := $(shell node -p "require('./src-tauri/tauri.conf.json').version")
 TAG     := v$(VERSION)
 DMG_DIR := target/release/bundle/dmg
 
-.PHONY: help deps dev desktop serve build check install release version check-publish publish clean
+# Version part that `make release` increments: patch, minor or major. V=X.Y.Z overrides it.
+BUMP ?= patch
+NEXT_VERSION = $(or $(V),$(shell node -p "const v = '$(VERSION)'.split('.').map(Number), i = ['major', 'minor', 'patch'].indexOf('$(BUMP)'); i < 0 ? '' : v.map((n, j) => j < i ? n : j === i ? n + 1 : 0).join('.')"))
+
+.PHONY: help deps dev desktop serve build check install bundle release version check-publish publish clean
 
 help: ## List commands
 	@awk -F':.*## ' '/^[a-z-]+:.*## / {printf "  make %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -47,8 +51,12 @@ install: deps ## Build gitprocess.app and install it to /Applications
 
 # --- release -----------------------------------------------------------------
 
+release: deps ## Bump the version and build: make release [BUMP=minor | V=X.Y.Z]
+	$(MAKE) version V=$(NEXT_VERSION)
+	$(MAKE) bundle
+
 # CI=true: the dmg is built without scripting Finder, so no Automation permission is needed.
-release: deps ## Build the .app and .dmg for the current version
+bundle: deps ## Build the .app and .dmg without changing the version
 	CI=true npx tauri build --bundles app,dmg
 	@ls -lh $(DMG_DIR)/gitprocess_$(VERSION)_*.dmg
 
@@ -66,7 +74,7 @@ check-publish:
 	@test "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/main)" || { echo "HEAD does not match origin/main: push or pull first"; exit 1; }
 	@! git ls-remote --exit-code --tags origin "refs/tags/$(TAG)" >/dev/null || { echo "tag $(TAG) already exists: bump the version (make version V=X.Y.Z)"; exit 1; }
 
-publish: check-publish release ## Publish a GitHub Release (tag vX.Y.Z + .dmg)
+publish: check-publish bundle ## Publish a GitHub Release (tag vX.Y.Z + .dmg)
 	gh release create $(TAG) $(DMG_DIR)/gitprocess_$(VERSION)_*.dmg --target "$$(git rev-parse HEAD)" --title "gitprocess $(VERSION)" --generate-notes
 
 clean: ## Remove build artifacts
