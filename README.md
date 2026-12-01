@@ -77,10 +77,14 @@ make install    # gitprocess.app into /Applications
 Release:
 
 ```sh
-make version V=0.2.0   # bump the version, then commit and push to main
-make release           # build the .app and .dmg locally into target/release/bundle/
-make publish           # build and create a GitHub Release with tag v0.2.0 and the .dmg
+make release           # bump the patch version, build the .app and .dmg into target/release/bundle/
+                       # (BUMP=minor, BUMP=major or V=1.2.3 for another version)
+                       # then commit the version files and get them into main
+make publish           # build and create a GitHub Release with tag vX.Y.Z and the .dmg
 ```
+
+Every `make release` changes the version. To rebuild the current one (for example after a failed
+build), use `make bundle`.
 
 The `.dmg` is neither signed nor notarized, and the build targets only your machine's architecture.
 
