@@ -42,6 +42,7 @@ export const api = {
   removeWorktree: (id: string, path: string, force: boolean) =>
     call('POST', `${ws(id)}/git/worktree/remove`, { path, force }),
   prune: (id: string) => call('POST', `${ws(id)}/git/worktree/prune`),
+  pickDirectory: () => call<{ path: string | null }>('POST', '/api/pick-directory'),
   restart: () => call('POST', '/api/restart'),
   info: () => call<{ desktop: boolean; version: string }>('GET', '/api/info'),
   open: (url: string) => call('POST', '/api/open', { url }),
