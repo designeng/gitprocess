@@ -42,12 +42,6 @@ pub struct Workspace {
     pub created_at: u64,
 }
 
-impl Workspace {
-    pub fn state_dir(&self) -> PathBuf {
-        self.path.join(".prviz")
-    }
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ChatEvent {
     /// user | assistant | tool | system | error

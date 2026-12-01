@@ -228,19 +228,6 @@ pub async fn stash(state: &AppState, id: &str, op: StashOp, sha: Option<&str>, m
     Ok(format!("{verb}: {}", entry.message))
 }
 
-/// Keep `.prviz/` out of `git status` without touching tracked files.
-async fn exclude_state_dir(dir: &Path) -> Result<()> {
-    let common = git(dir, &["rev-parse", "--git-common-dir"]).await?;
-    let info = dir.join(common.trim()).join("info");
-    let file = info.join("exclude");
-    let cur = std::fs::read_to_string(&file).unwrap_or_default();
-    if !cur.lines().any(|l| l.trim() == ".prviz/") {
-        std::fs::create_dir_all(&info)?;
-        std::fs::write(&file, format!("{cur}\n.prviz/\n"))?;
-    }
-    Ok(())
-}
-
 /// Recompute the merge-base: a local branch or checkout moves over time.
 pub async fn refresh_base(state: &AppState, ws: &Workspace) -> Result<String> {
     let base = default_base(&ws.path).await;
@@ -289,7 +276,6 @@ fn blank(id: String, kind: Kind, title: String, path: PathBuf) -> Workspace {
 
 async fn register(state: &AppState, ws: Workspace) -> Result<String> {
     let id = ws.id.clone();
-    exclude_state_dir(&ws.path).await?;
     state.init_state_dir(&ws)?;
     state.upsert(ws.clone());
     refresh_base(state, &ws).await?;
@@ -515,6 +501,7 @@ mod tests {
 
         crate::git::remove(&state, &id).await.unwrap();
         assert!(repo.join("a.txt").exists(), "forgetting a repo must keep its files");
+        assert!(!repo.join(".prviz").exists(), "state belongs to the app, not the repository");
         let _ = std::fs::remove_dir_all(tmp);
     }
 }

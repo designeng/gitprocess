@@ -63,6 +63,7 @@ impl AppState {
             last_seen: Mutex::new(HashMap::new()),
         };
         state.save()?;
+        state.migrate_legacy_state()?;
         Ok(state)
     }
 
@@ -149,7 +150,7 @@ impl AppState {
 
     pub fn snapshot(&self, ws: &Workspace) -> Value {
         let read = |name: &str| -> Value {
-            std::fs::read_to_string(ws.state_dir().join(name))
+            std::fs::read_to_string(self.state_dir(ws).join(name))
                 .ok()
                 .and_then(|s| serde_json::from_str(&s).ok())
                 .unwrap_or(Value::Null)
@@ -163,9 +164,34 @@ impl AppState {
         })
     }
 
-    /// Make sure `.prviz/` exists with a diagram and a checklist, and is being watched.
+    /// Where a workspace's diagram, checklist and PR metadata live: in the app's
+    /// data dir, so nothing is written into the repository being looked at.
+    pub fn state_dir(&self, ws: &Workspace) -> PathBuf {
+        self.home.join("state").join(&ws.id)
+    }
+
+    /// Earlier versions kept this state in `<workspace>/.prviz/`. Copy it once,
+    /// for already registered workspaces only; the old files are left alone.
+    fn migrate_legacy_state(&self) -> Result<()> {
+        for ws in self.workspaces.lock().unwrap().iter() {
+            let (old, new) = (ws.path.join(".prviz"), self.state_dir(ws));
+            if new.exists() || !old.is_dir() {
+                continue;
+            }
+            std::fs::create_dir_all(&new)?;
+            for name in ["diagram.json", "checklist.json", "pr.json"] {
+                // Regular files only: a symlink could point anywhere.
+                if std::fs::symlink_metadata(old.join(name)).is_ok_and(|m| m.is_file()) {
+                    std::fs::copy(old.join(name), new.join(name))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Make sure the state dir has a diagram and a checklist, and is being watched.
     pub fn init_state_dir(&self, ws: &Workspace) -> Result<()> {
-        let dir = ws.state_dir();
+        let dir = self.state_dir(ws);
         std::fs::create_dir_all(&dir)?;
         let diagram = dir.join("diagram.json");
         if !diagram.exists() {

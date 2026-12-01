@@ -15,7 +15,7 @@
 - **Ревью PR.** Вставьте `https://github.com/owner/repo/pull/123` или `owner/repo#123`. Бэкенд делает blobless-клон
   в `~/.gitprocess/repos/` и создаёт `git worktree` на голове PR в `~/.gitprocess/worktrees/<id>`. Затем
   он запускает агента с процессом ревью из [prompts/review.md](prompts/review.md).
-- **Диаграмма вместо текста.** Агент пишет `.prviz/diagram.json`: компоненты, связи и вложенность, а статусы
+- **Диаграмма вместо текста.** Агент пишет `diagram.json`: компоненты, связи и вложенность, а статусы
   `added/modified/removed/proposed` подсвечиваются цветом. Клик по блоку показывает описание и файлы, клик по файлу
   открывает diff относительно merge-base. Кнопка «Break down into sub-boxes» просит агента детализировать блок.
 - **Локальные репозитории и ветки.** Вставьте путь (`/path/to/repo` или `~/repo`) в то же поле, что и PR.
@@ -27,7 +27,7 @@
   - *Stash*: push (вместе с untracked), apply, pop, drop для текущего workspace.
   - **Fetch**: `git fetch --all --prune`.
 
-  В `.git/info/exclude` репозитория добавляется строка `.prviz/`. Крестик у локального репозитория только убирает
+  В репозиторий приложение ничего своего не пишет. Крестик у локального репозитория только убирает
   его из списка, файлы остаются.
 - **Чеклист.** Критерии лежат в [config/checklist.json](config/checklist.json). Агент ставит `yes`/`no` и пишет короткое обоснование
   (зелёный и красный фон), а вверху показан вердикт. Клик по пункту просит агента переоценить его.
@@ -110,22 +110,26 @@ backend/src/
   repo.rs    ветки, fetch, worktree, stash
   git.rs     gh pr view → clone --filter=blob:none → fetch pull/N/head → worktree add --detach
   agent.rs   claude -p --output-format stream-json [--resume] → события чата
-  watch.rs   notify следит за .prviz/*.json → мгновенный push в браузер
+  watch.rs   notify следит за ~/.gitprocess/state/*/*.json → мгновенный push в браузер
   state.rs   реестр workspace (~/.gitprocess/workspaces.json), логи чатов
 frontend/src/
   App.tsx, api.ts, components/{Diagram,Checklist,Chat,Details,DiffViewer,GitPanel,Sidebar}.tsx
 prompts/     common.md (формат диаграммы и чеклиста), review.md (процесс ревью), app.md (самомодификация)
 ```
 
-Агент общается с UI через файлы: он редактирует `.prviz/diagram.json` и `.prviz/checklist.json` обычными
+Агент общается с UI через файлы: он редактирует `diagram.json` и `checklist.json` в `~/.gitprocess/state/<workspace>/` обычными
 инструментами Edit/Write, а бэкенд замечает изменения и пушит их по WebSocket. Промпты и конфиг перечитываются на каждое
 сообщение, поэтому процесс ревью можно менять прямо через чат.
+
+Диаграммы и чеклисты лежат в данных приложения, а не в репозиториях. Крестик убирает workspace из списка,
+но его папка состояния остаётся и подхватится, если открыть тот же PR, репозиторий или ветку снова.
+Состояние из старых `.prviz/` копируется при первом запуске.
 
 ## Безопасность
 
 Код PR и веток считается недоверенным. В режиме ревью (PR, локальный репозиторий, ветка) агент запускается с `--setting-sources ""` (не подхватывает
 ваши настройки и `.claude/` из PR), `--strict-mcp-config` и `--permission-mode dontAsk`. Разрешены только чтение,
-`git diff/log/show/blame`, `gh pr view/diff` и запись в `.prviz/`. Собирать или запускать код PR агент не может.
+`git diff/log/show/blame`, `gh pr view/diff` и запись в свою папку состояния. Собирать или запускать код PR агент не может.
 Вывод агента рендерится как markdown без сырого HTML.
 
 В workspace приложения агент работает с вашими обычными настройками Claude Code и `acceptEdits`: это ваш собственный код.

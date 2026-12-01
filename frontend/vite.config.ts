@@ -8,8 +8,8 @@ export default defineConfig({
   server: {
     port: Number(process.env.GITPROCESS_UI_PORT ?? 5317),
     strictPort: true,
-    // The agent edits files under .prviz/ and backend/ all the time; don't reload for those.
-    watch: { ignored: ['**/.prviz/**', '**/backend/**'] },
+    // The agent edits files under backend/ all the time; don't reload for those.
+    watch: { ignored: ['**/backend/**'] },
     proxy: {
       '/api': `http://${backend}`,
       '/ws': { target: `ws://${backend}`, ws: true },

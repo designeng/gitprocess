@@ -1,4 +1,4 @@
-//! Watches each workspace's `.prviz/` directory. The agent edits
+//! Watches each workspace's state directory. The agent edits
 //! `diagram.json` / `checklist.json` with its normal file tools; every change
 //! is pushed to the browser right away.
 
@@ -20,7 +20,7 @@ pub fn start(state: Arc<AppState>) -> Result<()> {
     })?;
     *state.watcher.lock().unwrap() = Some(watcher);
 
-    let dirs: Vec<_> = state.workspaces.lock().unwrap().iter().map(|w| w.state_dir()).collect();
+    let dirs: Vec<_> = state.workspaces.lock().unwrap().iter().map(|w| state.state_dir(w)).collect();
     for d in dirs {
         if d.exists() {
             watch_dir(&state, &d)?;
@@ -49,9 +49,9 @@ fn handle(state: &AppState, path: &Path) {
     if name != "diagram.json" && name != "checklist.json" {
         return;
     }
-    let Some(ws_path) = path.parent().and_then(|p| p.parent()) else { return };
-    let ws_path = ws_path.canonicalize().unwrap_or_else(|_| ws_path.to_path_buf());
-    let Some(ws) = state.find_by_path(&ws_path) else { return };
+    // The state dir is named after its workspace.
+    let Some(id) = path.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()) else { return };
+    let Some(ws) = state.get(id) else { return };
     let Ok(raw) = std::fs::read_to_string(path) else { return };
     {
         let mut seen = state.last_seen.lock().unwrap();

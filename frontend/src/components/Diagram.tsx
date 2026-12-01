@@ -197,7 +197,7 @@ export default function Diagram({ diagram, selected, onSelect }: Props) {
     return (
       <div className="diagram empty">
         <p>No diagram yet.</p>
-        <p className="muted">The agent draws it into <code>.prviz/diagram.json</code> as it works.</p>
+        <p className="muted">The agent draws it into <code>diagram.json</code> as it works.</p>
       </div>
     )
   }

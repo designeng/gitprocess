@@ -6,7 +6,7 @@ by talking to you. There is no PR process: implement what they ask, directly.
 Layout:
 - `src-tauri/` is the Tauri desktop shell: it runs the backend in-process and opens the window.
 - `backend/` is a Rust library + binary (axum + tokio). `src/lib.rs` builds the router and holds the HTTP routes and the `/ws` push. `agent.rs` spawns the `claude`
-  CLI and streams its output. `git.rs` clones PRs into worktrees. `repo.rs` handles branches, fetch, worktrees and stash. `watch.rs` pushes `.prviz/*.json` changes.
+  CLI and streams its output. `git.rs` clones PRs into worktrees. `repo.rs` handles branches, fetch, worktrees and stash. `watch.rs` pushes the diagram and checklist JSON changes.
   `state.rs` holds the workspace registry and the chat log.
 - `frontend/` is Vite + React + TypeScript. `src/App.tsx` is the layout. `src/components/Diagram.tsx` lays out the diagram with elkjs.
   `Checklist.tsx`, `Chat.tsx`, `Details.tsx` and `Sidebar.tsx` are the other panes. `src/api.ts` handles REST and the websocket.
@@ -19,7 +19,7 @@ Live reload:
 - Prompt and config edits take effect on the next message, with no restart.
 
 Diagram:
-- Keep `.prviz/diagram.json` as an up-to-date architecture diagram **of this app**. After implementing
+- Keep `{{STATE_DIR}}/diagram.json` as an up-to-date architecture diagram **of this app**. After implementing
   a change, update it, and mark what you just touched as `added` or `modified`. Reset older marks to `unchanged`.
 - When the user asks you to **propose** or **design** something, do NOT write code. Add the planned pieces to
   the diagram with status `proposed`, explain them briefly, and wait for "implement".

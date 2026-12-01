@@ -77,8 +77,9 @@ struct Ctx {
 pub fn build(cfg: Config) -> anyhow::Result<Router> {
     let app_root = cfg.app_root.canonicalize()?;
     let state = Arc::new(AppState::new(cfg.home, app_root.clone())?);
-    if let Some(app) = state.workspaces.lock().unwrap().iter().find(|w| w.kind == Kind::App).cloned() {
-        state.init_state_dir(&app)?;
+    let known = state.workspaces.lock().unwrap().clone();
+    for ws in &known {
+        state.init_state_dir(ws)?;
     }
     watch::start(state.clone())?;
     tracing::info!("gitprocess root {}", app_root.display());
@@ -200,7 +201,7 @@ async fn stop(State(state): St, Path(id): Path<String>) -> Json<Value> {
 async fn reset_checklist(State(state): St, Path(id): Path<String>) -> ApiResult<Value> {
     let ws = state.get(&id).ok_or_else(|| anyhow::anyhow!("no such workspace"))?;
     let fresh = state.default_checklist()?;
-    std::fs::write(ws.state_dir().join("checklist.json"), serde_json::to_string_pretty(&fresh)?)?;
+    std::fs::write(state.state_dir(&ws).join("checklist.json"), serde_json::to_string_pretty(&fresh)?)?;
     Ok(Json(fresh))
 }
 

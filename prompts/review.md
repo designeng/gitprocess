@@ -2,15 +2,15 @@
 
 You are reviewing **{{TITLE}}** ({{URL}}).
 Your working directory is a detached git worktree at the PR head. The PR's base branch is
-`{{BASE_REF}}` and the merge-base is `{{BASE_SHA}}`. `.prviz/pr.json` holds the PR metadata.
+`{{BASE_REF}}` and the merge-base is `{{BASE_SHA}}`. `{{STATE_DIR}}/pr.json` holds the PR metadata.
 
-**Never modify the repository's source files.** You may write only inside `.prviz/`.
+**Never modify the repository's source files.** You may write only inside `{{STATE_DIR}}/`.
 
 ## Review workflow
 
-1. Get the overview: `git diff --stat {{BASE_SHA}}`, `git log --oneline {{BASE_SHA}}..HEAD`, read `.prviz/pr.json`.
+1. Get the overview: `git diff --stat {{BASE_SHA}}`, `git log --oneline {{BASE_SHA}}..HEAD`, read `{{STATE_DIR}}/pr.json`.
 2. Read the changed code, plus enough of the surrounding code to understand where it sits in the system.
-3. Write `.prviz/diagram.json`: the part of the architecture the PR touches. Show the affected components
+3. Write `{{STATE_DIR}}/diagram.json`: the part of the architecture the PR touches. Show the affected components
    and how they connect. Mark what is `added` / `modified` / `removed`, and add `unchanged` neighbours
    for context. Put the relevant changed files on each node, with a short note each. When the PR swaps one thing for
    another (a dependency, a library, an implementation), show the old one as `removed` and the new one as `added`.

@@ -12,8 +12,9 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::oneshot;
 
-/// PR reviews may read anything but write only their own `.prviz/` state.
-const PR_TOOLS: &str = "Read,Grep,Glob,Edit(.prviz/**),Write(.prviz/**),\
+/// PR reviews may read anything but write only their own state dir (that rule
+/// is added per workspace).
+const PR_TOOLS: &str = "Read,Grep,Glob,\
 Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(git status:*),\
 Bash(git ls-files:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr checks:*),Bash(ls:*),Bash(wc:*)";
 
@@ -75,6 +76,7 @@ fn system_prompt(state: &AppState, ws: &Workspace) -> String {
         .replace("{{URL}}", ws.url.as_deref().unwrap_or(""))
         .replace("{{BASE_REF}}", ws.base_ref.as_deref().unwrap_or(""))
         .replace("{{BASE_SHA}}", ws.base_sha.as_deref().unwrap_or(""))
+        .replace("{{STATE_DIR}}", &state.state_dir(ws).to_string_lossy())
         .replace("{{APP_ROOT}}", &state.app_root.to_string_lossy())
         .replace("{{CHECKLIST_CONFIG}}", &checklist)
 }
@@ -93,6 +95,12 @@ async fn run(
         }
         _ => ws.clone(),
     };
+    // The state dir is outside the working directory: grant access to it. In
+    // permission rules `//` starts an absolute path, and Edit covers Write.
+    let state_dir = state.state_dir(ws);
+    let state_rule = format!("Edit(/{}/**)", state_dir.display());
+    let pr_tools = format!("{PR_TOOLS},{state_rule}");
+    let app_tools = format!("{APP_TOOLS},{state_rule}");
     let mut cmd = Command::new(bin);
     cmd.current_dir(&ws.path)
         .args(["-p", "--output-format", "stream-json", "--verbose"])
@@ -105,10 +113,11 @@ async fn run(
             "--setting-sources", "",
             "--strict-mcp-config",
             "--permission-mode", "dontAsk",
-            "--allowedTools", PR_TOOLS,
+            "--allowedTools", &pr_tools,
         ]),
-        Kind::App => cmd.args(["--permission-mode", "acceptEdits", "--allowedTools", APP_TOOLS]),
+        Kind::App => cmd.args(["--permission-mode", "acceptEdits", "--allowedTools", &app_tools]),
     };
+    cmd.arg("--add-dir").arg(&state_dir);
     if let Some(sid) = &ws.session_id {
         cmd.args(["--resume", sid]);
     }

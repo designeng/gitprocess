@@ -152,14 +152,6 @@ async fn prepare(state: &AppState, id: &str, repo: &str, n: u64) -> Result<bool>
     )
     .await?;
 
-    // .prviz/ must never show up as a change in the PR worktree.
-    let exclude = mirror.join(".git/info/exclude");
-    let cur = std::fs::read_to_string(&exclude).unwrap_or_default();
-    if !cur.lines().any(|l| l.trim() == ".prviz/") {
-        std::fs::create_dir_all(exclude.parent().unwrap())?;
-        std::fs::write(&exclude, format!("{cur}\n.prviz/\n"))?;
-    }
-
     let ws = state.get(id).ok_or_else(|| anyhow!("workspace vanished"))?;
     let fresh = !ws.path.join(".git").exists();
     if fresh {
@@ -183,7 +175,7 @@ async fn prepare(state: &AppState, id: &str, repo: &str, n: u64) -> Result<bool>
     });
     let ws = state.get(id).unwrap();
     state.init_state_dir(&ws)?;
-    std::fs::write(ws.state_dir().join("pr.json"), serde_json::to_string_pretty(&info)?)?;
+    std::fs::write(state.state_dir(&ws).join("pr.json"), serde_json::to_string_pretty(&info)?)?;
     state.broadcast_workspaces();
 
     let stat = run("git", &["diff", "--stat", &base_sha], Some(&ws.path)).await.unwrap_or_default();
