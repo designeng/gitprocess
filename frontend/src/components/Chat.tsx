@@ -17,6 +17,10 @@ interface Props {
   onStop: () => void
 }
 
+export function modelLabel(alias: string): string {
+  return alias.charAt(0).toUpperCase() + alias.slice(1)
+}
+
 export default function Chat({ workspace, events, busy, queued, selectedLabel, lineLabel, onClearContext, onSend, onStop }: Props) {
   const [text, setText] = useState('')
   const [model, setModel] = useState('')
@@ -73,6 +77,7 @@ export default function Chat({ workspace, events, busy, queued, selectedLabel, l
     <aside className="chat">
       <div className="pane-head">
         Chat
+        <span className="model-prefix">Model:</span>
         <select
           className="model-select"
           value={model}
@@ -81,10 +86,10 @@ export default function Chat({ workspace, events, busy, queued, selectedLabel, l
           title={modelError ?? 'Model for the next message'}
           aria-label="Model"
         >
-          <option value="">Default</option>
+          <option value="">Default model</option>
           {MODEL_ALIASES.map((m) => (
             <option key={m} value={m}>
-              {m}
+              {modelLabel(m)}
             </option>
           ))}
         </select>
