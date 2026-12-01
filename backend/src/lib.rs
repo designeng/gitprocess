@@ -5,6 +5,7 @@ mod agent;
 mod git;
 mod models;
 mod repo;
+mod review;
 mod state;
 mod watch;
 
@@ -102,6 +103,8 @@ pub fn build(cfg: Config) -> anyhow::Result<Router> {
         .route("/api/workspaces/{id}/chat", post(chat))
         .route("/api/workspaces/{id}/stop", post(stop))
         .route("/api/workspaces/{id}/checklist/reset", post(reset_checklist))
+        .route("/api/workspaces/{id}/report", get(report))
+        .route("/api/workspaces/{id}/review/publish", post(publish_review))
         .route("/api/workspaces/{id}/diff", get(diff))
         .route("/api/workspaces/{id}/file", get(file))
         .route("/api/workspaces/{id}/git", get(git_overview))
@@ -247,6 +250,30 @@ async fn reset_checklist(State(state): St, Path(id): Path<String>) -> ApiResult<
     let fresh = state.default_checklist()?;
     std::fs::write(state.state_dir(&ws).join("checklist.json"), serde_json::to_string_pretty(&fresh)?)?;
     Ok(Json(fresh))
+}
+
+async fn report(State(state): St, Path(id): Path<String>) -> ApiResult<Value> {
+    let ws = state.get(&id).ok_or_else(|| anyhow::anyhow!("no such workspace"))?;
+    let dir = state.state_dir(&ws);
+    let diagram = review::read_json(&dir.join("diagram.json"));
+    let checklist = review::read_json(&dir.join("checklist.json"));
+    Ok(Json(json!({
+        "markdown": review::render_report(&ws, &diagram, &checklist),
+        "verdict": review::verdict(&checklist),
+        "can_publish": ws.kind == Kind::Pr && ws.repo.is_some() && ws.pr.is_some(),
+    })))
+}
+
+#[derive(Deserialize)]
+struct PublishReq {
+    body: String,
+    event: review::ReviewEvent,
+}
+async fn publish_review(State(state): St, Path(id): Path<String>, Json(req): Json<PublishReq>) -> ApiResult<Value> {
+    let ws = state.get(&id).ok_or_else(|| anyhow::anyhow!("no such workspace"))?;
+    review::publish(&ws, &req.body, req.event).await?;
+    state.chat(&ws.id, models::ChatEvent::new("system", format!("Published review to GitHub ({})", req.event)));
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]

@@ -31,6 +31,9 @@
   его из списка, файлы остаются.
 - **Чеклист.** Критерии лежат в [config/checklist.json](config/checklist.json). Агент ставит `yes`/`no` и пишет короткое обоснование
   (зелёный и красный фон), а вверху показан вердикт. Клик по пункту просит агента переоценить его.
+- **Отчёт и публикация ревью.** `GET /api/workspaces/<id>/report` собирает markdown-отчёт из чеклиста (вердикт
+  и таблица) и изменённых блоков диаграммы с их файлами. Для PR его можно отправить на GitHub как ревью
+  (comment, approve или request changes) через `gh pr review --body-file -`. Текст передаётся через stdin.
 - **Чат.** Сессия Claude продолжается через `--resume`. Если на диаграмме выбран блок, он уходит агенту как контекст.
 - **Самомодификация.** Workspace «gitprocess (this app)» запускает агента в исходниках этого приложения.
   Например: «propose a dark/light theme toggle» добавит на диаграмму `proposed`-блоки, а «implement» напишет код.
@@ -108,6 +111,7 @@ backend/src/
   env.rs     PATH из login shell для запуска из Finder
   main.rs    standalone-бинарник
   repo.rs    ветки, fetch, worktree, stash
+  review.rs  markdown-отчёт из диаграммы и чеклиста → gh pr review
   git.rs     gh pr view → clone --filter=blob:none → fetch pull/N/head → worktree add --detach
   agent.rs   claude -p --output-format stream-json [--resume] → события чата
   watch.rs   notify следит за ~/.gitprocess/state/*/*.json → мгновенный push в браузер

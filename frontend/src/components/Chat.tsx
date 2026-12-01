@@ -6,18 +6,26 @@ interface Props {
   events: ChatEvent[]
   busy: boolean
   selectedLabel?: string
+  /** "path:line" of a diff line the next message is about. */
+  lineLabel?: string
+  onClearContext?: () => void
   onSend: (text: string) => void
   onStop: () => void
 }
 
-export default function Chat({ events, busy, selectedLabel, onSend, onStop }: Props) {
+export default function Chat({ events, busy, selectedLabel, lineLabel, onClearContext, onSend, onStop }: Props) {
   const [text, setText] = useState('')
   const [showTools, setShowTools] = useState(false)
   const end = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
   }, [events.length, busy])
+
+  useEffect(() => {
+    if (lineLabel) input.current?.focus()
+  }, [lineLabel])
 
   const submit = () => {
     const t = text.trim()
@@ -60,8 +68,18 @@ export default function Chat({ events, busy, selectedLabel, onSend, onStop }: Pr
         <div ref={end} />
       </div>
       <div className="composer">
-        {selectedLabel && <div className="ctx">about: {selectedLabel}</div>}
+        {(selectedLabel || lineLabel) && (
+          <div className="ctx">
+            about: {[selectedLabel, lineLabel].filter(Boolean).join(' · ')}
+            {onClearContext && lineLabel && (
+              <button className="x" onClick={onClearContext} title="Forget the line">
+                ×
+              </button>
+            )}
+          </div>
+        )}
         <textarea
+          ref={input}
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={busy ? 'Agent is working…' : 'Ask about the change, or tell the app to change itself…'}

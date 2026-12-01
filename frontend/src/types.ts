@@ -114,3 +114,21 @@ export interface GitOverview {
   worktrees: Worktree[]
   stashes: Stash[]
 }
+
+export type Verdict = 'empty' | 'not_ready' | 'ready' | 'in_progress'
+
+export interface Report {
+  markdown: string
+  verdict: Verdict
+  can_publish: boolean
+}
+
+export type ReviewEvent = 'comment' | 'approve' | 'request_changes'
+
+/** A diff line the user asked the agent about. */
+export interface LineContext {
+  path: string
+  line: number
+  side: 'new' | 'old'
+  code: string
+}

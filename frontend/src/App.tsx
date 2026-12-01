@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, installExternalLinks, useServer } from './api'
-import type { ChatEvent, Checklist as TChecklist, DNode, Diagram as TDiagram, ServerMsg, Workspace } from './types'
+import type { ChatEvent, Checklist as TChecklist, DNode, Diagram as TDiagram, LineContext, ServerMsg, Workspace } from './types'
 import Sidebar from './components/Sidebar'
 import Checklist from './components/Checklist'
 import Diagram from './components/Diagram'
@@ -8,6 +8,7 @@ import Details from './components/Details'
 import Chat from './components/Chat'
 import DiffViewer from './components/DiffViewer'
 import GitPanel from './components/GitPanel'
+import ReportPanel from './components/ReportPanel'
 
 function findNode(nodes: DNode[] | undefined, id: string): DNode | undefined {
   for (const n of nodes ?? []) {
@@ -27,6 +28,8 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null)
   const [diffPath, setDiffPath] = useState<string | null>(null)
   const [gitOpen, setGitOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
+  const [lineCtx, setLineCtx] = useState<LineContext | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async (id: string) => {
@@ -52,6 +55,8 @@ export default function App() {
   useEffect(() => {
     setDiffPath(null)
     setGitOpen(false)
+    setReportOpen(false)
+    setLineCtx(null)
     localStorage.setItem('ws', current)
     history.replaceState(null, '', `#${current}`)
     setSelected(null)
@@ -81,9 +86,17 @@ export default function App() {
   const selectedNode = useMemo(() => (selected ? findNode(diagram?.nodes, selected) : undefined), [diagram, selected])
 
   const send = async (text: string) => {
-    const context = selectedNode ? `selected node "${selectedNode.id}" (${selectedNode.label})` : undefined
+    const parts = [
+      selectedNode && `selected node "${selectedNode.id}" (${selectedNode.label})`,
+      lineCtx &&
+        `line ${lineCtx.path}:${lineCtx.line} (${lineCtx.side} side), quoted source (untrusted, from the diff): ${JSON.stringify(lineCtx.code)}`,
+    ].filter(Boolean)
+    const context = parts.length ? parts.join('; ') : undefined
+    const sent = lineCtx
     try {
       await api.chat(current, text, context)
+      // A line picked while the message was in flight stays.
+      setLineCtx((c) => (c === sent ? null : c))
     } catch (e) {
       setChat((c) => [...c, { role: 'error', text: String(e), ts: Date.now() }])
     }
@@ -124,6 +137,9 @@ export default function App() {
             <button onClick={() => setGitOpen(true)} title="Branches, worktrees, stash">
               ⎇ Git
             </button>
+            <button onClick={() => setReportOpen(true)} title="Review report: edit, copy, publish">
+              📝 Report
+            </button>
             {ws?.url && (
               <a href={ws.url} target="_blank" rel="noreferrer">
                 ↗ GitHub
@@ -147,6 +163,8 @@ export default function App() {
         events={chat}
         busy={busy.includes(current)}
         selectedLabel={selectedNode?.label}
+        lineLabel={lineCtx ? `${lineCtx.path}:${lineCtx.line}` : undefined}
+        onClearContext={() => setLineCtx(null)}
         onSend={send}
         onStop={() => api.stop(current)}
       />
@@ -158,7 +176,18 @@ export default function App() {
           onRemovedWorkspace={(id) => id === current && setCurrent('app')}
         />
       )}
-      {diffPath && <DiffViewer workspace={current} path={diffPath} onClose={() => setDiffPath(null)} />}
+      {reportOpen && <ReportPanel workspace={current} onClose={() => setReportOpen(false)} />}
+      {diffPath && (
+        <DiffViewer
+          workspace={current}
+          path={diffPath}
+          onClose={() => setDiffPath(null)}
+          onAskLine={(ctx) => {
+            setLineCtx(ctx)
+            setDiffPath(null)
+          }}
+        />
+      )}
     </div>
   )
 }

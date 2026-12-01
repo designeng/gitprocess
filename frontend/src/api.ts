@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { GitOverview, ServerMsg, Snapshot } from './types'
+import type { GitOverview, Report, ReviewEvent, ServerMsg, Snapshot } from './types'
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -25,6 +25,9 @@ export const api = {
     call<{ diff: string }>('GET', `${ws(id)}/diff?path=${encodeURIComponent(path)}`),
   file: (id: string, path: string) =>
     call<{ content: string }>('GET', `${ws(id)}/file?path=${encodeURIComponent(path)}`),
+  report: (id: string) => call<Report>('GET', `${ws(id)}/report`),
+  publishReview: (id: string, body: string, event: ReviewEvent) =>
+    call<{ ok: boolean }>('POST', `${ws(id)}/review/publish`, { body, event }),
   git: (id: string) => call<GitOverview>('GET', `${ws(id)}/git`),
   fetch: (id: string) => call('POST', `${ws(id)}/git/fetch`),
   stash: (id: string, op: 'push' | 'apply' | 'pop' | 'drop', sha?: string, message?: string) =>
