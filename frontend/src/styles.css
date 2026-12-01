@@ -35,7 +35,18 @@ code { font: 12px ui-monospace, 'SF Mono', Menlo, monospace; }
 .muted { color: var(--muted); }
 a { color: var(--accent); }
 
-.app { display: grid; grid-template-columns: 200px 230px 1fr 360px; height: 100vh; }
+.app { display: grid; grid-template-columns: 200px 230px 1fr 360px; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
+.app > .sidebar { grid-row: 1 / 3; }
+/* tabs */
+.tabs { grid-column: 2 / 5; display: flex; overflow-x: auto; background: var(--panel); border-bottom: 1px solid var(--border); scrollbar-width: thin; }
+.tab { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 10px; max-width: 260px; flex-shrink: 0; cursor: pointer; color: var(--muted); border-right: 1px solid var(--border); border-top: 2px solid transparent; white-space: nowrap; }
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--text); background: var(--bg); border-top-color: var(--accent); }
+.tab-repo { font-size: 11px; opacity: .7; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+.tab-title { overflow: hidden; text-overflow: ellipsis; }
+.tab button.x { margin-left: 2px; visibility: hidden; }
+.tab:hover button.x, .tab.active button.x { visibility: visible; }
+.unread { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
 .pane-head {
   display: flex; justify-content: space-between; align-items: center; padding: 10px 12px;
   font-weight: 600; border-bottom: 1px solid var(--border); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);

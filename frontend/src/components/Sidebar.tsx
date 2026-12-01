@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { api } from '../api'
 import type { Repo, Workspace } from '../types'
+import { ICON, shortTitle } from '../names'
 
 interface Props {
   workspaces: Workspace[]
   repos: Repo[]
   busy: string[]
+  /** Workspaces with agent output not seen yet. */
+  unread: string[]
   current: string
   connected: boolean
   onSelect: (id: string) => void
@@ -14,20 +17,11 @@ interface Props {
   onRemoveRepo: (id: string) => Promise<void>
 }
 
-const ICON = { app: '⚙', pr: '⑂', repo: '▣', branch: '⎇' } as const
 /** Checkout first, then branches, then pull requests. */
 const ORDER = { app: 0, repo: 1, branch: 2, pr: 3 } as const
 
-/** The title without the repository name the group header already shows. */
-function shortTitle(w: Workspace, repo?: Repo): string {
-  if (w.kind === 'repo') return 'checkout'
-  if (w.kind === 'branch') return w.title.split(' · ').slice(1).join(' · ') || w.title
-  if (w.kind === 'pr' && repo && w.title.startsWith(repo.title + '#')) return w.title.slice(repo.title.length)
-  return w.title
-}
-
 export default function Sidebar(p: Props) {
-  const { workspaces, repos, busy, current, connected, onSelect, onStartReview, onRemove, onRemoveRepo } = p
+  const { workspaces, repos, busy, unread, current, connected, onSelect, onStartReview, onRemove, onRemoveRepo } = p
   const [pr, setPr] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -74,7 +68,7 @@ export default function Sidebar(p: Props) {
       <span className="ws-title" title={w.kind === 'repo' ? w.path : w.title}>
         {shortTitle(w, repo)}
       </span>
-      {busy.includes(w.id) && <span className="spinner" />}
+      {busy.includes(w.id) ? <span className="spinner" /> : unread.includes(w.id) && <span className="unread" title="New agent output" />}
       {w.kind !== 'app' && (
         <button
           className="x"
@@ -120,7 +114,7 @@ export default function Sidebar(p: Props) {
                   {repo.title}
                 </span>
                 {!open && <span className="count">{items.length}</span>}
-                {!open && working && <span className="spinner" />}
+                {!open && (working ? <span className="spinner" /> : items.some((w) => unread.includes(w.id)) && <span className="unread" />)}
                 <button
                   className={`x ${confirming === repo.id ? 'confirm' : ''}`}
                   title="Remove all workspaces of this repository (your own checkout stays on disk)"
