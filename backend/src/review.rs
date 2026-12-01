@@ -254,6 +254,7 @@ mod tests {
             id: "o__r-pr1".into(),
             kind: Kind::Pr,
             title: "Add thing".into(),
+            repo_id: "o__r".into(),
             path: PathBuf::from("/tmp/x"),
             repo: Some("o/r".into()),
             pr: Some(1),

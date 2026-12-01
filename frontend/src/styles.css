@@ -55,6 +55,15 @@ a { color: var(--accent); }
 .ws-list li.active { background: var(--panel2); border-left-color: var(--accent); }
 .ws-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-kind { color: var(--muted); }
+.ws-list li.repo-group { display: block; padding: 0; border-left: none; cursor: default; }
+.ws-list li.repo-group:hover { background: none; }
+.repo-head { display: flex; align-items: center; gap: 6px; padding: 7px 12px 4px; cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 600; border-left: 2px solid transparent; }
+.repo-head:hover { color: inherit; }
+.repo-head.active { border-left-color: var(--accent); }
+.repo-head .caret { width: 10px; }
+.repo-head .count { font-weight: normal; }
+.ws-list.nested li { padding-left: 28px; }
+button.x.confirm { color: var(--removed); font-size: 12px; }
 .restart { margin: 12px; }
 
 /* checklist */

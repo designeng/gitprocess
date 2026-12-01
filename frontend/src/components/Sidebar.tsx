@@ -1,21 +1,45 @@
 import { useState } from 'react'
 import { api } from '../api'
-import type { Workspace } from '../types'
+import type { Repo, Workspace } from '../types'
 
 interface Props {
   workspaces: Workspace[]
+  repos: Repo[]
   busy: string[]
   current: string
   connected: boolean
   onSelect: (id: string) => void
   onStartReview: (pr: string) => Promise<void>
   onRemove: (id: string) => void
+  onRemoveRepo: (id: string) => Promise<void>
 }
 
-export default function Sidebar({ workspaces, busy, current, connected, onSelect, onStartReview, onRemove }: Props) {
+const ICON = { app: '⚙', pr: '⑂', repo: '▣', branch: '⎇' } as const
+/** Checkout first, then branches, then pull requests. */
+const ORDER = { app: 0, repo: 1, branch: 2, pr: 3 } as const
+
+/** The title without the repository name the group header already shows. */
+function shortTitle(w: Workspace, repo?: Repo): string {
+  if (w.kind === 'repo') return 'checkout'
+  if (w.kind === 'branch') return w.title.split(' · ').slice(1).join(' · ') || w.title
+  if (w.kind === 'pr' && repo && w.title.startsWith(repo.title + '#')) return w.title.slice(repo.title.length)
+  return w.title
+}
+
+export default function Sidebar(p: Props) {
+  const { workspaces, repos, busy, current, connected, onSelect, onStartReview, onRemove, onRemoveRepo } = p
   const [pr, setPr] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  /** Repository whose × was pressed once: the second press removes it. */
+  const [confirming, setConfirming] = useState<string | null>(null)
+  const [collapsed, setCollapsed] = useState<string[]>(() => JSON.parse(localStorage.getItem('collapsed') ?? '[]'))
+
+  const toggle = (id: string) => {
+    const next = collapsed.includes(id) ? collapsed.filter((c) => c !== id) : [...collapsed, id]
+    setCollapsed(next)
+    localStorage.setItem('collapsed', JSON.stringify(next))
+  }
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -31,6 +55,40 @@ export default function Sidebar({ workspaces, busy, current, connected, onSelect
       setPending(false)
     }
   }
+
+  const app = workspaces.filter((w) => w.kind === 'app')
+  const groups = repos
+    .filter((r) => r.id !== 'app')
+    .sort((a, b) => a.title.localeCompare(b.title))
+    .map((repo) => ({
+      repo,
+      items: workspaces
+        .filter((w) => w.repo_id === repo.id)
+        .sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (a.pr ?? 0) - (b.pr ?? 0) || a.title.localeCompare(b.title)),
+    }))
+    .filter((g) => g.items.length > 0)
+
+  const item = (w: Workspace, repo?: Repo) => (
+    <li key={w.id} className={w.id === current ? 'active' : ''} onClick={() => onSelect(w.id)}>
+      <span className="ws-kind">{ICON[w.kind]}</span>
+      <span className="ws-title" title={w.kind === 'repo' ? w.path : w.title}>
+        {shortTitle(w, repo)}
+      </span>
+      {busy.includes(w.id) && <span className="spinner" />}
+      {w.kind !== 'app' && (
+        <button
+          className="x"
+          title={w.kind === 'repo' ? 'Forget (files stay)' : 'Remove worktree'}
+          onClick={(e) => {
+            e.stopPropagation()
+            onRemove(w.id)
+          }}
+        >
+          ×
+        </button>
+      )}
+    </li>
+  )
 
   return (
     <nav className="sidebar">
@@ -49,27 +107,37 @@ export default function Sidebar({ workspaces, busy, current, connected, onSelect
         {err && <div className="err">{err}</div>}
       </form>
       <ul className="ws-list">
-        {workspaces.map((w) => (
-          <li key={w.id} className={w.id === current ? 'active' : ''} onClick={() => onSelect(w.id)}>
-            <span className="ws-kind">{{ app: '⚙', pr: '⑂', repo: '▣', branch: '⎇' }[w.kind]}</span>
-            <span className="ws-title" title={w.title}>
-              {w.title}
-            </span>
-            {busy.includes(w.id) && <span className="spinner" />}
-            {w.kind !== 'app' && (
-              <button
-                className="x"
-                title={w.kind === 'repo' ? 'Forget (files stay)' : 'Remove worktree'}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onRemove(w.id)
-                }}
-              >
-                ×
-              </button>
-            )}
-          </li>
-        ))}
+        {app.map((w) => item(w))}
+        {groups.map(({ repo, items }) => {
+          const open = !collapsed.includes(repo.id)
+          const active = items.some((w) => w.id === current)
+          const working = items.some((w) => busy.includes(w.id))
+          return (
+            <li key={repo.id} className="repo-group" onMouseLeave={() => confirming === repo.id && setConfirming(null)}>
+              <div className={`repo-head ${active && !open ? 'active' : ''}`} onClick={() => toggle(repo.id)}>
+                <span className="caret">{open ? '▾' : '▸'}</span>
+                <span className="ws-title" title={repo.remote ?? repo.title}>
+                  {repo.title}
+                </span>
+                {!open && <span className="count">{items.length}</span>}
+                {!open && working && <span className="spinner" />}
+                <button
+                  className={`x ${confirming === repo.id ? 'confirm' : ''}`}
+                  title="Remove all workspaces of this repository (your own checkout stays on disk)"
+                  onClick={async (e) => {
+                    e.stopPropagation()
+                    if (confirming !== repo.id) return setConfirming(repo.id)
+                    setConfirming(null)
+                    await onRemoveRepo(repo.id)
+                  }}
+                >
+                  {confirming === repo.id ? 'remove all?' : '×'}
+                </button>
+              </div>
+              {open && <ul className="ws-list nested">{items.map((w) => item(w, repo))}</ul>}
+            </li>
+          )
+        })}
       </ul>
       <button className="restart" onClick={() => api.restart()} title="Rebuild and restart the Rust backend">
         ↻ Restart backend

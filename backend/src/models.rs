@@ -15,11 +15,29 @@ pub enum Kind {
     Branch,
 }
 
+/// A tenant: one repository, with every workspace opened on it (its checkout,
+/// branch worktrees, pull requests). Workspaces of one GitHub repository share
+/// it even when they live in different clones (the user's checkout, the PR mirror).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Repo {
+    /// Safe as a file name and in URLs.
+    pub id: String,
+    pub title: String,
+    /// `owner/repo` on GitHub, `host/path` elsewhere; none for a repository
+    /// without an `origin` (it is then identified by its git dir).
+    #[serde(default)]
+    pub remote: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Workspace {
     pub id: String,
     pub kind: Kind,
     pub title: String,
+    /// The `Repo` this workspace belongs to. Empty only in registries saved by
+    /// older versions, until they are migrated at startup.
+    #[serde(default)]
+    pub repo_id: String,
     /// Directory the agent works in (a git worktree for PRs, the app root for `app`).
     pub path: PathBuf,
     #[serde(default)]
@@ -65,7 +83,7 @@ impl ChatEvent {
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ServerMsg {
-    Workspaces { list: Vec<Workspace>, busy: Vec<String> },
+    Workspaces { list: Vec<Workspace>, repos: Vec<Repo>, busy: Vec<String> },
     Diagram { workspace: String, data: Value },
     Checklist { workspace: String, data: Value },
     Chat { workspace: String, event: ChatEvent },

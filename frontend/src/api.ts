@@ -18,6 +18,7 @@ export const api = {
   snapshot: (id: string) => call<Snapshot>('GET', ws(id)),
   startReview: (pr: string) => call<{ id: string }>('POST', '/api/workspaces', { pr }),
   remove: (id: string) => call('DELETE', ws(id)),
+  removeRepo: (id: string) => call('DELETE', `/api/repos/${encodeURIComponent(id)}`),
   chat: (id: string, text: string, context?: string) => call('POST', `${ws(id)}/chat`, { text, context }),
   stop: (id: string) => call('POST', `${ws(id)}/stop`),
   settings: (id: string) => call<WorkspaceSettings>('GET', `${ws(id)}/settings`),

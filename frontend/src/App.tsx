@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, installExternalLinks, useServer } from './api'
-import type { ChatEvent, Checklist as TChecklist, DNode, Diagram as TDiagram, LineContext, ServerMsg, Workspace } from './types'
+import type { ChatEvent, Checklist as TChecklist, DNode, Diagram as TDiagram, LineContext, Repo, ServerMsg, Workspace } from './types'
 import Sidebar from './components/Sidebar'
 import Checklist from './components/Checklist'
 import Diagram from './components/Diagram'
@@ -20,6 +20,7 @@ function findNode(nodes: DNode[] | undefined, id: string): DNode | undefined {
 
 export default function App() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
+  const [repos, setRepos] = useState<Repo[]>([])
   const [busy, setBusy] = useState<string[]>([])
   const [current, setCurrent] = useState<string>(() => location.hash.slice(1) || localStorage.getItem('ws') || 'app')
   const [diagram, setDiagram] = useState<TDiagram | null>(null)
@@ -70,6 +71,7 @@ export default function App() {
     (m: ServerMsg) => {
       if (m.type === 'workspaces') {
         setWorkspaces(m.list)
+        setRepos(m.repos)
         setBusy(m.busy)
         return
       }
@@ -83,6 +85,11 @@ export default function App() {
   const connected = useServer(onMsg, () => load(current))
 
   const ws = workspaces.find((w) => w.id === current)
+
+  // The open workspace was removed (here, by a repository removal, or in another window).
+  useEffect(() => {
+    if (workspaces.length > 0 && !ws && current !== 'app') setCurrent('app')
+  }, [workspaces, ws, current])
   const selectedNode = useMemo(() => (selected ? findNode(diagram?.nodes, selected) : undefined), [diagram, selected])
 
   const send = async (text: string) => {
@@ -111,6 +118,7 @@ export default function App() {
     <div className="app">
       <Sidebar
         workspaces={workspaces}
+        repos={repos}
         busy={busy}
         current={current}
         connected={connected}
@@ -120,6 +128,13 @@ export default function App() {
           try {
             await api.remove(id)
             if (id === current) setCurrent('app')
+          } catch (e) {
+            setError(String(e))
+          }
+        }}
+        onRemoveRepo={async (id) => {
+          try {
+            await api.removeRepo(id)
           } catch (e) {
             setError(String(e))
           }

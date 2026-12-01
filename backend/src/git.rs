@@ -100,6 +100,7 @@ pub fn start_review(state: Arc<AppState>, input: &str) -> Result<String> {
         id: id.clone(),
         kind: Kind::Pr,
         title: format!("{repo}#{n}"),
+        repo_id: state.ensure_repo(crate::tenant::github(&repo)),
         path: path.clone(),
         repo: Some(repo.clone()),
         pr: Some(n),
@@ -252,6 +253,29 @@ pub async fn remove(state: &AppState, id: &str) -> Result<()> {
         _ => {}
     }
     state.forget(id);
+    Ok(())
+}
+
+/// Remove every workspace of a repository: worktrees first, the user's own
+/// checkout (only forgotten, never deleted) last. Whatever can't go (local
+/// edits in a branch worktree, a busy agent) stays and is reported; the
+/// repository stays listed with it.
+pub async fn remove_repo(state: &AppState, repo_id: &str) -> Result<()> {
+    if repo_id == crate::tenant::APP {
+        bail!("the app repository can't be removed");
+    }
+    state.get_repo(repo_id).ok_or_else(|| anyhow!("no such repository"))?;
+    let mut list = state.workspaces_of(repo_id);
+    list.sort_by_key(|w| w.kind == Kind::Repo);
+    let mut failed = Vec::new();
+    for ws in list {
+        if let Err(e) = remove(state, &ws.id).await {
+            failed.push(format!("{}: {e:#}", ws.title));
+        }
+    }
+    if !failed.is_empty() {
+        bail!("some workspaces were kept:\n{}", failed.join("\n"));
+    }
     Ok(())
 }
 

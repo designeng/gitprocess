@@ -57,10 +57,19 @@ export interface ChatEvent {
   ts: number
 }
 
+/** A tenant: one repository and every workspace opened on it. */
+export interface Repo {
+  id: string
+  title: string
+  /** owner/repo on GitHub, host/path elsewhere. */
+  remote?: string | null
+}
+
 export interface Workspace {
   id: string
   kind: 'pr' | 'app' | 'repo' | 'branch'
   title: string
+  repo_id: string
   path: string
   repo?: string
   pr?: number
@@ -71,7 +80,7 @@ export interface Workspace {
 }
 
 export type ServerMsg =
-  | { type: 'workspaces'; list: Workspace[]; busy: string[] }
+  | { type: 'workspaces'; list: Workspace[]; repos: Repo[]; busy: string[] }
   | { type: 'diagram'; workspace: string; data: Diagram }
   | { type: 'checklist'; workspace: string; data: Checklist }
   | { type: 'chat'; workspace: string; event: ChatEvent }

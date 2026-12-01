@@ -1,4 +1,4 @@
-use crate::models::{ChatEvent, Kind, ServerMsg, Workspace};
+use crate::models::{ChatEvent, Kind, Repo, ServerMsg, Workspace};
 use anyhow::{Context, Result};
 use notify::RecommendedWatcher;
 use serde_json::{json, Value};
@@ -14,6 +14,8 @@ pub struct AppState {
     /// Source root of this app (prompts/, config/, backend/, frontend/).
     pub app_root: PathBuf,
     pub workspaces: Mutex<Vec<Workspace>>,
+    /// Tenants with at least one workspace; saved to repos.json.
+    repos: Mutex<Vec<Repo>>,
     pub tx: broadcast::Sender<ServerMsg>,
     /// Workspaces with a running agent, with the handle that cancels it.
     pub running: Mutex<HashMap<String, oneshot::Sender<()>>>,
@@ -25,7 +27,7 @@ pub struct AppState {
     /// One lock per git repository (keyed by its common git dir): clone, fetch,
     /// worktree and stash operations on the same repository must not overlap.
     repo_locks: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
-    /// Serializes writes of workspaces.json, so an older snapshot never wins.
+    /// Serializes writes of the registry, so an older snapshot never wins.
     save_lock: Mutex<()>,
 }
 
@@ -40,6 +42,10 @@ impl AppState {
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
         list.retain(|w| w.kind == Kind::App || w.path.exists());
+        let mut repos: Vec<Repo> = std::fs::read_to_string(home.join("repos.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
         match list.iter_mut().find(|w| w.kind == Kind::App) {
             Some(app) => app.path = app_root.clone(),
             None => list.insert(
@@ -48,6 +54,7 @@ impl AppState {
                     id: "app".into(),
                     kind: Kind::App,
                     title: "gitprocess (this app)".into(),
+                    repo_id: String::new(),
                     path: app_root.clone(),
                     repo: None,
                     pr: None,
@@ -61,10 +68,27 @@ impl AppState {
                 },
             ),
         }
+        // Registries from before tenants: assign every workspace its repository.
+        for w in list.iter_mut().filter(|w| w.repo_id.is_empty()) {
+            let repo = match w.kind {
+                Kind::App => crate::tenant::app(),
+                Kind::Pr => match &w.repo {
+                    Some(r) => crate::tenant::github(r),
+                    None => crate::tenant::for_dir(&w.path),
+                },
+                Kind::Repo => crate::tenant::for_dir(&w.path),
+                Kind::Branch => crate::tenant::for_dir(w.repo_path.as_deref().unwrap_or(&w.path)),
+            };
+            w.repo_id = repo.id.clone();
+            if !repos.iter().any(|r| r.id == repo.id) {
+                repos.push(repo);
+            }
+        }
         let state = Self {
             home,
             app_root,
             workspaces: Mutex::new(list),
+            repos: Mutex::new(repos),
             tx,
             running: Mutex::new(HashMap::new()),
             watcher: Mutex::new(None),
@@ -83,10 +107,48 @@ impl AppState {
         let _guard = self.save_lock.lock().unwrap();
         // Snapshot under the save lock: the last writer always has the newest list.
         let list = self.workspaces.lock().unwrap().clone();
-        let tmp = self.home.join("workspaces.json.tmp");
-        std::fs::write(&tmp, serde_json::to_string_pretty(&list)?)?;
-        std::fs::rename(tmp, self.home.join("workspaces.json"))?;
+        let repos = Self::in_use(&self.repos.lock().unwrap(), &list);
+        for (name, json) in [
+            ("workspaces.json", serde_json::to_string_pretty(&list)?),
+            ("repos.json", serde_json::to_string_pretty(&repos)?),
+        ] {
+            let tmp = self.home.join(format!("{name}.tmp"));
+            std::fs::write(&tmp, json)?;
+            std::fs::rename(tmp, self.home.join(name))?;
+        }
         Ok(())
+    }
+
+    /// A repository is listed and saved only while a workspace refers to it.
+    /// Unused entries stay in memory: one may be registered for a workspace
+    /// that isn't upserted yet.
+    fn in_use(repos: &[Repo], list: &[Workspace]) -> Vec<Repo> {
+        repos.iter().filter(|r| list.iter().any(|w| w.repo_id == r.id)).cloned().collect()
+    }
+
+    /// Register (or refresh) a repository; returns its id for `Workspace::repo_id`.
+    pub fn ensure_repo(&self, repo: Repo) -> String {
+        let id = repo.id.clone();
+        let mut repos = self.repos.lock().unwrap();
+        match repos.iter_mut().find(|r| r.id == repo.id) {
+            Some(r) => *r = repo,
+            None => repos.push(repo),
+        }
+        id
+    }
+
+    pub fn repos(&self) -> Vec<Repo> {
+        let list = self.workspaces.lock().unwrap().clone();
+        Self::in_use(&self.repos.lock().unwrap(), &list)
+    }
+
+    pub fn get_repo(&self, id: &str) -> Option<Repo> {
+        self.repos.lock().unwrap().iter().find(|r| r.id == id).cloned()
+    }
+
+    /// Workspaces of one repository.
+    pub fn workspaces_of(&self, repo_id: &str) -> Vec<Workspace> {
+        self.workspaces.lock().unwrap().iter().filter(|w| w.repo_id == repo_id).cloned().collect()
     }
 
     /// The lock for the repository whose common git dir is `key`
@@ -156,9 +218,13 @@ impl AppState {
         ids
     }
 
-    pub fn broadcast_workspaces(&self) {
+    pub fn workspaces_msg(&self) -> ServerMsg {
         let list = self.workspaces.lock().unwrap().clone();
-        let _ = self.tx.send(ServerMsg::Workspaces { list, busy: self.busy_ids() });
+        ServerMsg::Workspaces { repos: self.repos(), list, busy: self.busy_ids() }
+    }
+
+    pub fn broadcast_workspaces(&self) {
+        let _ = self.tx.send(self.workspaces_msg());
     }
 
     /// Append a chat event to the workspace's persistent log and push it to browsers.

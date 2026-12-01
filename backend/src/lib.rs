@@ -8,6 +8,7 @@ mod repo;
 mod review;
 mod settings;
 mod state;
+mod tenant;
 mod watch;
 
 pub mod env;
@@ -101,6 +102,7 @@ pub fn build(cfg: Config) -> anyhow::Result<Router> {
         .route("/ws", get(ws_handler))
         .route("/api/workspaces", get(list).post(create))
         .route("/api/workspaces/{id}", get(snapshot).delete(remove))
+        .route("/api/repos/{id}", axum::routing::delete(remove_repo))
         .route("/api/workspaces/{id}/chat", post(chat))
         .route("/api/workspaces/{id}/stop", post(stop))
         .route("/api/workspaces/{id}/settings", get(get_settings).put(put_settings))
@@ -191,10 +193,7 @@ async fn ws_handler(ws: WebSocketUpgrade, State(state): St) -> Response {
 
 async fn pump(mut socket: WebSocket, state: Arc<AppState>) {
     let mut rx = state.tx.subscribe();
-    let hello = models::ServerMsg::Workspaces {
-        list: state.workspaces.lock().unwrap().clone(),
-        busy: state.busy_ids(),
-    };
+    let hello = state.workspaces_msg();
     if socket.send(Message::Text(serde_json::to_string(&hello).unwrap().into())).await.is_err() {
         return;
     }
@@ -216,8 +215,8 @@ async fn pump(mut socket: WebSocket, state: Arc<AppState>) {
     }
 }
 
-async fn list(State(state): St) -> Json<Value> {
-    Json(json!({ "list": *state.workspaces.lock().unwrap(), "busy": state.busy_ids() }))
+async fn list(State(state): St) -> Json<models::ServerMsg> {
+    Json(state.workspaces_msg())
 }
 
 #[derive(Deserialize)]
@@ -242,6 +241,11 @@ async fn snapshot(State(state): St, Path(id): Path<String>) -> ApiResult<Value> 
 
 async fn remove(State(state): St, Path(id): Path<String>) -> ApiResult<Value> {
     git::remove(&state, &id).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn remove_repo(State(state): St, Path(id): Path<String>) -> ApiResult<Value> {
+    git::remove_repo(&state, &id).await?;
     Ok(Json(json!({ "ok": true })))
 }
 

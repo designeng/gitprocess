@@ -261,13 +261,13 @@ fn dir_name(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "repo".into())
 }
 
-fn slug(s: &str) -> String {
+pub(crate) fn slug(s: &str) -> String {
     s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).take(60).collect()
 }
 
 /// Short id suffix. FNV-1a, not `DefaultHasher`: ids are persisted, and std
 /// doesn't promise its hash stays the same across Rust releases.
-fn hashed(parts: &[&[u8]]) -> String {
+pub(crate) fn hashed(parts: &[&[u8]]) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
     for part in parts {
         for &b in part.iter().chain(&[0u8]) {
@@ -281,11 +281,12 @@ fn path_bytes(p: &Path) -> &[u8] {
     p.as_os_str().as_encoded_bytes()
 }
 
-fn blank(id: String, kind: Kind, title: String, path: PathBuf) -> Workspace {
+fn blank(id: String, kind: Kind, title: String, path: PathBuf, repo_id: String) -> Workspace {
     Workspace {
         id,
         kind,
         title,
+        repo_id,
         path,
         repo: None,
         pr: None,
@@ -324,7 +325,8 @@ pub async fn open_repo(state: &AppState, input: &str) -> Result<String> {
     }
     let name = dir_name(&top);
     let id = format!("{}-repo-{}", slug(&name), hashed(&[path_bytes(&top)]));
-    register(state, blank(id, Kind::Repo, name, top)).await
+    let repo_id = state.ensure_repo(crate::tenant::for_dir_async(top.clone()).await);
+    register(state, blank(id, Kind::Repo, name, top, repo_id)).await
 }
 
 /// Switch to a branch: create (or move) its dedicated worktree. Detached, so it
@@ -374,7 +376,8 @@ pub async fn open_branch(state: &AppState, id: &str, full: &str) -> Result<Strin
             dir.canonicalize()?
         }
     };
-    let mut new = existing.unwrap_or_else(|| blank(new_id, Kind::Branch, title, target));
+    // A branch belongs to the repository it was opened from.
+    let mut new = existing.unwrap_or_else(|| blank(new_id, Kind::Branch, title, target, ws.repo_id.clone()));
     new.repo_path = Some(main);
     new.branch = Some(full.to_string());
     register(state, new).await
@@ -529,6 +532,61 @@ mod tests {
         assert!(!file.exists());
         state.update("app", |w| w.session_id = Some("s".into()));
         assert!(file.exists() && !state.home.join("workspaces.json.tmp").exists());
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[tokio::test]
+    async fn workspaces_group_by_origin_and_old_registries_migrate() {
+        let (tmp, repo, state) = fixture("tenant").await;
+        sh(&repo, &["branch", "feature"]).await;
+        let id = open_repo(&state, repo.to_str().unwrap()).await.unwrap();
+        let br = open_branch(&state, &id, "refs/heads/feature").await.unwrap();
+        let tenant = state.get(&id).unwrap().repo_id;
+        assert_eq!(state.get(&br).unwrap().repo_id, tenant);
+        assert!(state.repos().iter().any(|r| r.id == tenant && r.title == "repo" && r.remote.is_none()));
+
+        // Saved by an older version: no repo_id, no repos.json.
+        let file = state.home.join("workspaces.json");
+        let mut raw: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        for w in raw.as_array_mut().unwrap() {
+            w.as_object_mut().unwrap().remove("repo_id");
+        }
+        std::fs::write(&file, raw.to_string()).unwrap();
+        std::fs::remove_file(state.home.join("repos.json")).unwrap();
+        let again = AppState::new(state.home.clone(), state.app_root.clone()).unwrap();
+        assert_eq!(again.get(&id).unwrap().repo_id, tenant);
+        assert_eq!(again.get(&br).unwrap().repo_id, tenant);
+        assert_eq!(again.get("app").unwrap().repo_id, crate::tenant::APP);
+        assert!(state.home.join("repos.json").exists());
+
+        // With a GitHub origin, the checkout joins the tenant its PRs use.
+        sh(&repo, &["remote", "add", "origin", "git@github.com:acme/widgets.git"]).await;
+        crate::git::remove_repo(&state, &tenant).await.unwrap();
+        let id = open_repo(&state, repo.to_str().unwrap()).await.unwrap();
+        assert_eq!(state.get(&id).unwrap().repo_id, crate::tenant::github("acme/widgets").id);
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[tokio::test]
+    async fn removing_a_repository_keeps_what_has_local_edits() {
+        let (tmp, repo, state) = fixture("rmrepo").await;
+        sh(&repo, &["branch", "feature"]).await;
+        let id = open_repo(&state, repo.to_str().unwrap()).await.unwrap();
+        let br = open_branch(&state, &id, "refs/heads/feature").await.unwrap();
+        let tenant = state.get(&id).unwrap().repo_id;
+        let wt = state.get(&br).unwrap().path;
+        std::fs::write(wt.join("new.txt"), "new\n").unwrap();
+
+        assert!(crate::git::remove_repo(&state, &tenant).await.is_err());
+        assert!(state.get(&br).is_some() && wt.join("new.txt").exists());
+        assert!(state.repos().iter().any(|r| r.id == tenant), "listed while a workspace is left");
+
+        std::fs::remove_file(wt.join("new.txt")).unwrap();
+        crate::git::remove_repo(&state, &tenant).await.unwrap();
+        assert!(state.workspaces_of(&tenant).is_empty() && !wt.exists());
+        assert!(state.repos().iter().all(|r| r.id != tenant));
+        assert!(repo.join("a.txt").exists(), "the user's checkout stays on disk");
+        assert!(crate::git::remove_repo(&state, crate::tenant::APP).await.is_err());
         let _ = std::fs::remove_dir_all(tmp);
     }
 
