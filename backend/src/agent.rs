@@ -127,7 +127,11 @@ async fn run(
     if let Some(sid) = &ws.session_id {
         cmd.args(["--resume", sid]);
     }
-    if let Ok(m) = std::env::var("GITPROCESS_MODEL") {
+    let chosen = crate::settings::load(&state_dir).unwrap_or_else(|e| {
+        tracing::warn!("ignoring workspace settings: {e:#}");
+        Default::default()
+    });
+    if let Some(m) = crate::settings::resolve_model(&chosen, std::env::var("GITPROCESS_MODEL").ok()) {
         cmd.args(["--model", &m]);
     }
     cmd.env_remove("CLAUDECODE")

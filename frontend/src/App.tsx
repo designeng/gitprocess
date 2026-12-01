@@ -160,6 +160,7 @@ export default function App() {
         )}
       </main>
       <Chat
+        workspace={current}
         events={chat}
         busy={busy.includes(current)}
         selectedLabel={selectedNode?.label}

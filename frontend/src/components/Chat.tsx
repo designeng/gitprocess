@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ChatEvent } from '../types'
+import { api } from '../api'
+import { MODEL_ALIASES, type ChatEvent } from '../types'
 import { md } from './markdown'
 
 interface Props {
+  workspace: string
   events: ChatEvent[]
   busy: boolean
   selectedLabel?: string
@@ -13,8 +15,36 @@ interface Props {
   onStop: () => void
 }
 
-export default function Chat({ events, busy, selectedLabel, lineLabel, onClearContext, onSend, onStop }: Props) {
+export default function Chat({ workspace, events, busy, selectedLabel, lineLabel, onClearContext, onSend, onStop }: Props) {
   const [text, setText] = useState('')
+  const [model, setModel] = useState('')
+  const [modelError, setModelError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let live = true
+    setModel('')
+    setModelError(null)
+    api
+      .settings(workspace)
+      .then((s) => live && setModel(s.model ?? ''))
+      .catch((e) => live && setModelError(String(e.message ?? e)))
+    return () => {
+      live = false
+    }
+  }, [workspace])
+
+  const changeModel = async (value: string) => {
+    const prev = model
+    setModel(value)
+    setModelError(null)
+    try {
+      const s = await api.setSettings(workspace, { model: value || null })
+      setModel(s.model ?? '')
+    } catch (e) {
+      setModel(prev)
+      setModelError(String((e as Error).message ?? e))
+    }
+  }
   const [showTools, setShowTools] = useState(false)
   const end = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -41,6 +71,21 @@ export default function Chat({ events, busy, selectedLabel, lineLabel, onClearCo
     <aside className="chat">
       <div className="pane-head">
         Chat
+        <select
+          className="model-select"
+          value={model}
+          disabled={busy}
+          onChange={(e) => changeModel(e.target.value)}
+          title={modelError ?? 'Model for the next message'}
+          aria-label="Model"
+        >
+          <option value="">Default</option>
+          {MODEL_ALIASES.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
         <label className="toggle">
           <input type="checkbox" checked={showTools} onChange={(e) => setShowTools(e.target.checked)} /> tool calls
           {hiddenTools > 0 && !showTools && <span className="muted"> ({hiddenTools})</span>}
