@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { api } from '../api'
 import type { Repo, Workspace } from '../types'
 import { ICON, shortTitle } from '../names'
+import Status from './Status'
 
 interface Props {
   workspaces: Workspace[]
   repos: Repo[]
   busy: string[]
+  queued: string[]
   /** Workspaces with agent output not seen yet. */
   unread: string[]
   current: string
@@ -15,13 +17,14 @@ interface Props {
   onStartReview: (pr: string) => Promise<void>
   onRemove: (id: string) => void
   onRemoveRepo: (id: string) => Promise<void>
+  onSettings: (repo: Repo) => void
 }
 
 /** Checkout first, then branches, then pull requests. */
 const ORDER = { app: 0, repo: 1, branch: 2, pr: 3 } as const
 
 export default function Sidebar(p: Props) {
-  const { workspaces, repos, busy, unread, current, connected, onSelect, onStartReview, onRemove, onRemoveRepo } = p
+  const { workspaces, repos, busy, queued, unread, current, connected, onSelect, onStartReview, onRemove, onRemoveRepo, onSettings } = p
   const [pr, setPr] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -68,7 +71,7 @@ export default function Sidebar(p: Props) {
       <span className="ws-title" title={w.kind === 'repo' ? w.path : w.title}>
         {shortTitle(w, repo)}
       </span>
-      {busy.includes(w.id) ? <span className="spinner" /> : unread.includes(w.id) && <span className="unread" title="New agent output" />}
+      <Status id={w.id} busy={busy} queued={queued} unread={unread} />
       {w.kind !== 'app' && (
         <button
           className="x"
@@ -115,6 +118,16 @@ export default function Sidebar(p: Props) {
                 </span>
                 {!open && <span className="count">{items.length}</span>}
                 {!open && (working ? <span className="spinner" /> : items.some((w) => unread.includes(w.id)) && <span className="unread" />)}
+                <button
+                  className="x gear"
+                  title="Settings of this repository: checklist, instructions, model, tools"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onSettings(repo)
+                  }}
+                >
+                  ⚙
+                </button>
                 <button
                   className={`x ${confirming === repo.id ? 'confirm' : ''}`}
                   title="Remove all workspaces of this repository (your own checkout stays on disk)"

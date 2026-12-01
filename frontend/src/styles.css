@@ -227,3 +227,18 @@ button.danger { border-color: var(--removed); color: var(--removed); }
 .pill.verdict-ready { background: var(--added); color: #fff; }
 .pill.verdict-not_ready { background: var(--removed); color: #fff; }
 .pill.verdict-in_progress { background: var(--modified); color: #fff; }
+
+/* repository settings */
+.queued { font-size: 11px; }
+.repo-head button.x.gear { margin-left: auto; font-size: 13px; visibility: hidden; }
+.repo-head button.x.gear + button.x { margin-left: 0; }
+.repo-head:hover button.x.gear { visibility: visible; }
+.modal-body.settings { width: min(720px, 92vw); height: auto; max-height: 90vh; }
+.modal-head .muted { color: var(--muted); font-size: 12px; }
+.settings-form { display: flex; flex-direction: column; gap: 14px; padding: 14px; overflow: auto; }
+.settings-form label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+.settings-form input, .settings-form select, .settings-form textarea { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; }
+.settings-form textarea.code { font-family: ui-monospace, monospace; font-size: 12px; }
+.settings-form .hint { font-size: 11px; }
+button.link { background: none; border: none; color: var(--accent); padding: 0; cursor: pointer; font-size: inherit; }
+.settings-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }

@@ -1,5 +1,5 @@
 use crate::models::{ChatEvent, Kind, Repo, ServerMsg, Workspace};
-use anyhow::{Context, Result};
+use anyhow::Result;
 use notify::RecommendedWatcher;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -22,6 +22,11 @@ pub struct AppState {
     pub watcher: Mutex<Option<RecommendedWatcher>>,
     /// Last content seen per watched file, to drop duplicate fs events.
     pub last_seen: Mutex<HashMap<PathBuf, String>>,
+    /// Free agent slots: at most `max_agents` claude processes run at once.
+    pub agents: Arc<tokio::sync::Semaphore>,
+    pub max_agents: usize,
+    /// Workspaces whose agent waits for a free slot.
+    pub queued: Mutex<HashSet<String>>,
     /// PR workspaces being cloned/fetched, before their agent starts.
     pub preparing: Mutex<HashSet<String>>,
     /// One lock per git repository (keyed by its common git dir): clone, fetch,
@@ -84,6 +89,11 @@ impl AppState {
                 repos.push(repo);
             }
         }
+        let max_agents = std::env::var("GITPROCESS_MAX_AGENTS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .filter(|&n: &usize| n > 0)
+            .unwrap_or(3);
         let state = Self {
             home,
             app_root,
@@ -93,6 +103,9 @@ impl AppState {
             running: Mutex::new(HashMap::new()),
             watcher: Mutex::new(None),
             last_seen: Mutex::new(HashMap::new()),
+            agents: Arc::new(tokio::sync::Semaphore::new(max_agents)),
+            max_agents,
+            queued: Mutex::new(HashSet::new()),
             preparing: Mutex::new(HashSet::new()),
             repo_locks: Mutex::new(HashMap::new()),
             save_lock: Mutex::new(()),
@@ -220,7 +233,8 @@ impl AppState {
 
     pub fn workspaces_msg(&self) -> ServerMsg {
         let list = self.workspaces.lock().unwrap().clone();
-        ServerMsg::Workspaces { repos: self.repos(), list, busy: self.busy_ids() }
+        let queued = self.queued.lock().unwrap().iter().cloned().collect();
+        ServerMsg::Workspaces { repos: self.repos(), list, busy: self.busy_ids(), queued }
     }
 
     pub fn broadcast_workspaces(&self) {
@@ -299,15 +313,15 @@ impl AppState {
         }
         let checklist = dir.join("checklist.json");
         if !checklist.exists() {
-            std::fs::write(&checklist, serde_json::to_string_pretty(&self.default_checklist()?)?)?;
+            std::fs::write(&checklist, serde_json::to_string_pretty(&self.default_checklist(ws)?)?)?;
         }
         crate::watch::watch_dir(self, &dir)
     }
 
-    /// Build a fresh checklist from config/checklist.json (criteria are user-editable).
-    pub fn default_checklist(&self) -> Result<Value> {
-        let path = self.app_root.join("config/checklist.json");
-        let raw = std::fs::read_to_string(&path).with_context(|| format!("reading {path:?}"))?;
+    /// A fresh checklist for a workspace: its repository's criteria
+    /// (see `config`), else config/checklist.json.
+    pub fn default_checklist(&self, ws: &Workspace) -> Result<Value> {
+        let raw = crate::config::checklist(self, &ws.repo_id)?;
         let cfg: Value = serde_json::from_str(&raw)?;
         let items: Vec<Value> = cfg["criteria"]
             .as_array()

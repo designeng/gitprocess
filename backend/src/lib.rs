@@ -2,6 +2,7 @@
 //! and embedded in the Tauri desktop app (`src-tauri`).
 
 mod agent;
+mod config;
 mod git;
 mod models;
 mod repo;
@@ -103,6 +104,7 @@ pub fn build(cfg: Config) -> anyhow::Result<Router> {
         .route("/api/workspaces", get(list).post(create))
         .route("/api/workspaces/{id}", get(snapshot).delete(remove))
         .route("/api/repos/{id}", axum::routing::delete(remove_repo))
+        .route("/api/repos/{id}/config", get(repo_config).put(save_repo_config))
         .route("/api/workspaces/{id}/chat", post(chat))
         .route("/api/workspaces/{id}/stop", post(stop))
         .route("/api/workspaces/{id}/settings", get(get_settings).put(put_settings))
@@ -244,6 +246,16 @@ async fn remove(State(state): St, Path(id): Path<String>) -> ApiResult<Value> {
     Ok(Json(json!({ "ok": true })))
 }
 
+async fn repo_config(State(state): St, Path(id): Path<String>) -> ApiResult<config::RepoConfig> {
+    state.get_repo(&id).ok_or_else(|| anyhow::anyhow!("no such repository"))?;
+    Ok(Json(config::load(&state, &id)?))
+}
+
+async fn save_repo_config(State(state): St, Path(id): Path<String>, Json(cfg): Json<config::RepoConfig>) -> ApiResult<Value> {
+    config::save(&state, &id, cfg)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
 async fn remove_repo(State(state): St, Path(id): Path<String>) -> ApiResult<Value> {
     git::remove_repo(&state, &id).await?;
     Ok(Json(json!({ "ok": true })))
@@ -280,7 +292,7 @@ async fn put_settings(
 
 async fn reset_checklist(State(state): St, Path(id): Path<String>) -> ApiResult<Value> {
     let ws = state.get(&id).ok_or_else(|| anyhow::anyhow!("no such workspace"))?;
-    let fresh = state.default_checklist()?;
+    let fresh = state.default_checklist(&ws)?;
     std::fs::write(state.state_dir(&ws).join("checklist.json"), serde_json::to_string_pretty(&fresh)?)?;
     Ok(Json(fresh))
 }

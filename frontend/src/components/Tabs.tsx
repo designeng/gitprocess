@@ -1,11 +1,13 @@
 import type { Repo, Workspace } from '../types'
 import { ICON, shortTitle } from '../names'
+import Status from './Status'
 
 interface Props {
   tabs: string[]
   workspaces: Workspace[]
   repos: Repo[]
   busy: string[]
+  queued: string[]
   unread: string[]
   current: string
   onSelect: (id: string) => void
@@ -13,7 +15,7 @@ interface Props {
 }
 
 /** Open workspaces, possibly of different repositories. Middle click closes. */
-export default function Tabs({ tabs, workspaces, repos, busy, unread, current, onSelect, onClose }: Props) {
+export default function Tabs({ tabs, workspaces, repos, busy, queued, unread, current, onSelect, onClose }: Props) {
   return (
     <div className="tabs" role="tablist">
       {tabs.map((id) => {
@@ -33,7 +35,7 @@ export default function Tabs({ tabs, workspaces, repos, busy, unread, current, o
             <span className="ws-kind">{w ? ICON[w.kind] : '…'}</span>
             {repo && <span className="tab-repo">{repo.title}</span>}
             <span className="tab-title">{w ? shortTitle(w, repo) : id}</span>
-            {busy.includes(id) ? <span className="spinner" /> : unread.includes(id) && <span className="unread" />}
+            <Status id={id} busy={busy} queued={queued} unread={unread} />
             <button
               className="x"
               title="Close tab"

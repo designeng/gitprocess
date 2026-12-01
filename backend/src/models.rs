@@ -83,7 +83,8 @@ impl ChatEvent {
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ServerMsg {
-    Workspaces { list: Vec<Workspace>, repos: Vec<Repo>, busy: Vec<String> },
+    /// `queued`: a subset of `busy` whose agent waits for a free slot.
+    Workspaces { list: Vec<Workspace>, repos: Vec<Repo>, busy: Vec<String>, queued: Vec<String> },
     Diagram { workspace: String, data: Value },
     Checklist { workspace: String, data: Value },
     Chat { workspace: String, event: ChatEvent },

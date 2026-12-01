@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { GitOverview, Report, ReviewEvent, ServerMsg, Snapshot, WorkspaceSettings } from './types'
+import type { GitOverview, RepoConfig, Report, ReviewEvent, ServerMsg, Snapshot, WorkspaceSettings } from './types'
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -19,6 +19,9 @@ export const api = {
   startReview: (pr: string) => call<{ id: string }>('POST', '/api/workspaces', { pr }),
   remove: (id: string) => call('DELETE', ws(id)),
   removeRepo: (id: string) => call('DELETE', `/api/repos/${encodeURIComponent(id)}`),
+  repoConfig: (id: string) => call<RepoConfig>('GET', `/api/repos/${encodeURIComponent(id)}/config`),
+  saveRepoConfig: (id: string, cfg: Omit<RepoConfig, 'default_checklist'>) =>
+    call('PUT', `/api/repos/${encodeURIComponent(id)}/config`, cfg),
   chat: (id: string, text: string, context?: string) => call('POST', `${ws(id)}/chat`, { text, context }),
   stop: (id: string) => call('POST', `${ws(id)}/stop`),
   settings: (id: string) => call<WorkspaceSettings>('GET', `${ws(id)}/settings`),

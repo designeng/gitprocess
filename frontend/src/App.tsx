@@ -9,6 +9,7 @@ import Chat from './components/Chat'
 import DiffViewer from './components/DiffViewer'
 import GitPanel from './components/GitPanel'
 import ReportPanel from './components/ReportPanel'
+import RepoSettings from './components/RepoSettings'
 import Tabs from './components/Tabs'
 
 function findNode(nodes: DNode[] | undefined, id: string): DNode | undefined {
@@ -48,6 +49,8 @@ export default function App() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
   const [repos, setRepos] = useState<Repo[]>([])
   const [busy, setBusy] = useState<string[]>([])
+  const [queued, setQueued] = useState<string[]>([])
+  const [settingsFor, setSettingsFor] = useState<Repo | null>(null)
   const [current, setCurrent] = useState<string>(() => location.hash.slice(1) || localStorage.getItem('ws') || 'app')
   const [tabs, setTabs] = useState<string[]>(() => initialTabs(current))
   const [views, setViews] = useState<Record<string, View>>({})
@@ -137,6 +140,7 @@ export default function App() {
         setWorkspaces(m.list)
         setRepos(m.repos)
         setBusy(m.busy)
+        setQueued(m.queued)
         return
       }
       const id = m.workspace
@@ -192,9 +196,11 @@ export default function App() {
         workspaces={workspaces}
         repos={repos}
         busy={busy}
+        queued={queued}
         unread={unread}
         current={current}
         connected={connected}
+        onSettings={setSettingsFor}
         onSelect={open}
         onStartReview={startReview}
         onRemove={async (id) => {
@@ -217,6 +223,7 @@ export default function App() {
         workspaces={workspaces}
         repos={repos}
         busy={busy}
+        queued={queued}
         unread={unread}
         current={current}
         onSelect={setCurrent}
@@ -260,6 +267,7 @@ export default function App() {
         workspace={current}
         events={view.chat}
         busy={busy.includes(current)}
+        queued={queued.includes(current)}
         selectedLabel={selectedNode?.label}
         lineLabel={lineCtx ? `${lineCtx.path}:${lineCtx.line}` : undefined}
         onClearContext={() => setLineCtx(null)}
@@ -274,6 +282,7 @@ export default function App() {
           onRemovedWorkspace={(id) => close(id)}
         />
       )}
+      {settingsFor && <RepoSettings repo={settingsFor} onClose={() => setSettingsFor(null)} />}
       {reportOpen && <ReportPanel workspace={current} onClose={() => setReportOpen(false)} />}
       {diffPath && (
         <DiffViewer

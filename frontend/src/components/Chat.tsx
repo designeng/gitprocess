@@ -7,6 +7,8 @@ interface Props {
   workspace: string
   events: ChatEvent[]
   busy: boolean
+  /** Waiting for a free agent slot (too many agents at once). */
+  queued?: boolean
   selectedLabel?: string
   /** "path:line" of a diff line the next message is about. */
   lineLabel?: string
@@ -15,7 +17,7 @@ interface Props {
   onStop: () => void
 }
 
-export default function Chat({ workspace, events, busy, selectedLabel, lineLabel, onClearContext, onSend, onStop }: Props) {
+export default function Chat({ workspace, events, busy, queued, selectedLabel, lineLabel, onClearContext, onSend, onStop }: Props) {
   const [text, setText] = useState('')
   const [model, setModel] = useState('')
   const [modelError, setModelError] = useState<string | null>(null)
@@ -107,7 +109,7 @@ export default function Chat({ workspace, events, busy, selectedLabel, lineLabel
         )}
         {busy && (
           <div className="msg system">
-            <span className="spinner" /> working…
+            <span className="spinner" /> {queued ? 'queued: waiting for another agent to finish…' : 'working…'}
           </div>
         )}
         <div ref={end} />

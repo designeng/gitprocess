@@ -591,6 +591,74 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn repository_settings_override_the_defaults() {
+        use crate::config::{self, RepoConfig, Settings};
+        let (tmp, repo, state) = fixture("config").await;
+        std::fs::write(state.app_root.join("config/checklist.json"), r#"{"criteria":[{"id":"g","label":"Global"}]}"#).unwrap();
+        let id = open_repo(&state, repo.to_str().unwrap()).await.unwrap();
+        let ws = state.get(&id).unwrap();
+        let ids = |v: serde_json::Value| v["items"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(ids(state.default_checklist(&ws).unwrap()), ["g"]);
+
+        let cfg = |checklist: &str, tools: &[&str]| RepoConfig {
+            checklist: Some(checklist.into()),
+            prompt: "  Run the linters mentally.  ".into(),
+            settings: Settings { model: Some(" sonnet ".into()), allowed_tools: tools.iter().map(|t| t.to_string()).collect() },
+            ..Default::default()
+        };
+        // Broken input is refused and nothing is written.
+        assert!(config::save(&state, &ws.repo_id, cfg("{", &[])).is_err());
+        assert!(config::save(&state, &ws.repo_id, cfg(r#"{"criteria":[{"id":1}]}"#, &[])).is_err());
+        assert!(config::save(&state, &ws.repo_id, cfg(r#"{"criteria":[]}"#, &["Read,Write"])).is_err());
+        assert!(config::save(&state, "../../etc", cfg(r#"{"criteria":[]}"#, &[])).is_err());
+        let mut bad_model = cfg(r#"{"criteria":[]}"#, &[]);
+        bad_model.settings.model = Some("--dangerously-skip-permissions".into());
+        assert!(config::save(&state, &ws.repo_id, bad_model).is_err());
+        assert!(!config::dir(&state, &ws.repo_id).join("checklist.json").exists());
+
+        config::save(&state, &ws.repo_id, cfg(r#"{"criteria":[{"id":"r","label":"Repo"}]}"#, &["Bash(cargo test:*)", " "])).unwrap();
+        assert_eq!(ids(state.default_checklist(&ws).unwrap()), ["r"]);
+        let s = config::settings(&state, &ws.repo_id);
+        assert_eq!((s.model.as_deref(), s.allowed_tools), (Some("sonnet"), vec!["Bash(cargo test:*)".to_string()]));
+        let prompt = crate::agent::system_prompt(&state, &ws).unwrap();
+        assert!(prompt.ends_with("## Instructions for this repository\n\nRun the linters mentally."), "{prompt}");
+        let loaded = config::load(&state, &ws.repo_id).unwrap();
+        assert!(loaded.checklist.unwrap().contains("Repo") && loaded.default_checklist.contains("Global"));
+
+        // A hand-edited file with a model outside the whitelist is ignored.
+        let file = config::dir(&state, &ws.repo_id).join("settings.json");
+        let saved = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(&file, r#"{"model":"opus --x","allowed_tools":["Read"]}"#).unwrap();
+        assert_eq!(config::settings(&state, &ws.repo_id), Settings::default());
+        std::fs::write(&file, saved).unwrap();
+
+        // Empty values fall back to the defaults again.
+        config::save(&state, &ws.repo_id, RepoConfig::default()).unwrap();
+        assert_eq!(ids(state.default_checklist(&ws).unwrap()), ["g"]);
+        assert_eq!(std::fs::read_dir(config::dir(&state, &ws.repo_id)).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[tokio::test]
+    async fn agents_wait_for_a_free_slot_and_can_be_stopped_meanwhile() {
+        let (tmp, repo, state) = fixture("queue").await;
+        let id = open_repo(&state, repo.to_str().unwrap()).await.unwrap();
+        let all = state.agents.clone().acquire_many_owned(state.max_agents as u32).await.unwrap();
+        crate::agent::send(state.clone(), &id, "hi".into(), None).unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(state.queued.lock().unwrap().contains(&id) && state.busy_ids().contains(&id));
+        assert!(crate::agent::send(state.clone(), &id, "again".into(), None).is_err(), "one agent per workspace");
+
+        assert!(crate::agent::stop(&state, &id));
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(state.queued.lock().unwrap().is_empty() && !state.busy_ids().contains(&id));
+        assert_eq!(state.chat_history(&state.get(&id).unwrap()).last().unwrap().text, "Stopped.");
+        drop(all);
+        assert_eq!(state.agents.available_permits(), state.max_agents);
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[tokio::test]
     async fn untracked_files_diff_as_additions() {
         use crate::git::file_diff;
         let (tmp, repo, _) = fixture("diff").await;

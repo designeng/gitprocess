@@ -48,7 +48,33 @@ pub fn send(state: Arc<AppState>, id: &str, text: String, context: Option<String
     };
     let id = id.to_string();
     tokio::spawn(async move {
-        if let Err(e) = run(&state, &ws, prompt, cancel_rx).await {
+        let mut cancel_rx = cancel_rx;
+        // At most `max_agents` claude processes at once, across all repositories.
+        let permit = match state.agents.clone().try_acquire_owned() {
+            Ok(p) => Some(p),
+            Err(_) => {
+                state.queued.lock().unwrap().insert(id.clone());
+                state.broadcast_workspaces();
+                state.chat(
+                    &id,
+                    ChatEvent::new("system", format!("Queued: the limit of {} agents at once is reached; this starts when one finishes.", state.max_agents)),
+                );
+                let p = tokio::select! {
+                    p = state.agents.clone().acquire_owned() => p.ok(),
+                    _ = &mut cancel_rx => None,
+                };
+                state.queued.lock().unwrap().remove(&id);
+                state.broadcast_workspaces();
+                if p.is_none() {
+                    state.chat(&id, ChatEvent::new("system", "Stopped."));
+                }
+                p
+            }
+        };
+        // The permit is held while the agent runs.
+        if let Some(_permit) = permit
+            && let Err(e) = run(&state, &ws, prompt, cancel_rx).await
+        {
             state.chat(&id, ChatEvent::new("error", format!("{e:#}")));
         }
         state.running.lock().unwrap().remove(&id);
@@ -64,7 +90,7 @@ pub fn stop(state: &AppState, id: &str) -> bool {
     }
 }
 
-fn system_prompt(state: &AppState, ws: &Workspace) -> String {
+pub(crate) fn system_prompt(state: &AppState, ws: &Workspace) -> Result<String> {
     let read = |name: &str| {
         std::fs::read_to_string(state.app_root.join("prompts").join(name)).unwrap_or_default()
     };
@@ -73,8 +99,19 @@ fn system_prompt(state: &AppState, ws: &Workspace) -> String {
         Kind::Repo | Kind::Branch => read("branch.md"),
         Kind::App => read("app.md"),
     };
-    let checklist = std::fs::read_to_string(state.app_root.join("config/checklist.json")).unwrap_or_default();
-    format!("{}\n\n{}", read("common.md"), specific)
+    let checklist = crate::config::checklist(state, &ws.repo_id)?;
+    let mut text = fill(state, ws, &format!("{}\n\n{}", read("common.md"), specific), &checklist);
+    // The user's own text goes in after the placeholders are filled, as is.
+    let extra = crate::config::prompt(state, &ws.repo_id);
+    if !extra.trim().is_empty() {
+        text.push_str("\n\n## Instructions for this repository\n\n");
+        text.push_str(extra.trim());
+    }
+    Ok(text)
+}
+
+fn fill(state: &AppState, ws: &Workspace, text: &str, checklist: &str) -> String {
+    text
         .replace("{{TITLE}}", &ws.title)
         .replace("{{REPO}}", ws.repo.as_deref().unwrap_or(""))
         .replace("{{PR}}", &ws.pr.map(|n| n.to_string()).unwrap_or_default())
@@ -83,7 +120,7 @@ fn system_prompt(state: &AppState, ws: &Workspace) -> String {
         .replace("{{BASE_SHA}}", ws.base_sha.as_deref().unwrap_or(""))
         .replace("{{STATE_DIR}}", &state.state_dir(ws).to_string_lossy())
         .replace("{{APP_ROOT}}", &state.app_root.to_string_lossy())
-        .replace("{{CHECKLIST_CONFIG}}", &checklist)
+        .replace("{{CHECKLIST_CONFIG}}", checklist)
 }
 
 async fn run(
@@ -104,12 +141,15 @@ async fn run(
     // permission rules `//` starts an absolute path, and Edit covers Write.
     let state_dir = state.state_dir(ws);
     let state_rule = format!("Edit(/{}/**)", state_dir.display());
-    let pr_tools = format!("{PR_TOOLS},{state_rule}");
-    let app_tools = format!("{APP_TOOLS},{state_rule}");
+    let repo_cfg = crate::config::settings(state, &ws.repo_id);
+    let extra: String = repo_cfg.allowed_tools.iter().map(|t| format!(",{t}")).collect();
+    let pr_tools = format!("{PR_TOOLS},{state_rule}{extra}");
+    let app_tools = format!("{APP_TOOLS},{state_rule}{extra}");
+    let system = system_prompt(state, ws)?;
     let mut cmd = Command::new(bin);
     cmd.current_dir(&ws.path)
         .args(["-p", "--output-format", "stream-json", "--verbose"])
-        .args(["--append-system-prompt", &system_prompt(state, ws)]);
+        .args(["--append-system-prompt", &system]);
     match ws.kind {
         // Untrusted code: ignore user/project settings (a PR could ship its own
         // .claude/settings.json or .mcp.json) and deny everything not allow-listed.
@@ -131,7 +171,9 @@ async fn run(
         tracing::warn!("ignoring workspace settings: {e:#}");
         Default::default()
     });
-    if let Some(m) = crate::settings::resolve_model(&chosen, std::env::var("GITPROCESS_MODEL").ok()) {
+    // The workspace's choice, then its repository's, then GITPROCESS_MODEL.
+    let fallback = repo_cfg.model.or_else(|| std::env::var("GITPROCESS_MODEL").ok());
+    if let Some(m) = crate::settings::resolve_model(&chosen, fallback) {
         cmd.args(["--model", &m]);
     }
     cmd.env_remove("CLAUDECODE")

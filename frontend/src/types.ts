@@ -65,6 +65,14 @@ export interface Repo {
   remote?: string | null
 }
 
+/** Per-repository settings; empty values mean "use the app default". */
+export interface RepoConfig {
+  checklist: string | null
+  prompt: string
+  settings: { model?: string | null; allowed_tools?: string[] }
+  default_checklist: string
+}
+
 export interface Workspace {
   id: string
   kind: 'pr' | 'app' | 'repo' | 'branch'
@@ -80,7 +88,7 @@ export interface Workspace {
 }
 
 export type ServerMsg =
-  | { type: 'workspaces'; list: Workspace[]; repos: Repo[]; busy: string[] }
+  | { type: 'workspaces'; list: Workspace[]; repos: Repo[]; busy: string[]; queued: string[] }
   | { type: 'diagram'; workspace: string; data: Diagram }
   | { type: 'checklist'; workspace: string; data: Checklist }
   | { type: 'chat'; workspace: string; event: ChatEvent }
