@@ -18,6 +18,9 @@
 - **Диаграмма вместо текста.** Агент пишет `diagram.json`: компоненты, связи и вложенность, а статусы
   `added/modified/removed/proposed` подсвечиваются цветом. Клик по блоку показывает описание и файлы, клик по файлу
   открывает diff относительно merge-base. Кнопка «Break down into sub-boxes» просит агента детализировать блок.
+- **Выбор модели.** Select в заголовке панели Chat (`Default`, `opus`, `sonnet`, `haiku`) задаёт модель агента для
+  этого workspace; выбор хранится в `~/.gitprocess/state/<id>/settings.json` (API: `GET/PUT /api/workspaces/{id}/settings`,
+  неизвестный алиас → 400) и применяется со следующего сообщения. Приоритет: workspace > `GITPROCESS_MODEL` > модель CLI.
 - **Локальные репозитории и ветки.** Вставьте путь (`/path/to/repo` или `~/repo`) в то же поле, что и PR.
   Кнопка **⎇ Git** в заголовке открывает:
   - *Branches*: ahead/behind относительно базовой ветки и upstream, дата и тема последнего коммита. **Open**
@@ -94,7 +97,7 @@ npm run desktop:dmg      # .dmg (скрипт управляет Finder: нуж�
 
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
-| `GITPROCESS_MODEL` | модель CLI по умолчанию | например `sonnet`, `haiku`, `opus` |
+| `GITPROCESS_MODEL` | модель CLI по умолчанию | например `sonnet`, `haiku`, `opus`; выбор в UI (см. выше) приоритетнее |
 | `GITPROCESS_HOME` | `~/.gitprocess` | клоны, worktree, логи чатов |
 | `GITPROCESS_ADDR` | `127.0.0.1:7878` | адрес бэкенда |
 | `GITPROCESS_UI_PORT` | `5317` | порт Vite |

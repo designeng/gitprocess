@@ -6,6 +6,7 @@ mod git;
 mod models;
 mod repo;
 mod review;
+mod settings;
 mod state;
 mod watch;
 
@@ -102,6 +103,7 @@ pub fn build(cfg: Config) -> anyhow::Result<Router> {
         .route("/api/workspaces/{id}", get(snapshot).delete(remove))
         .route("/api/workspaces/{id}/chat", post(chat))
         .route("/api/workspaces/{id}/stop", post(stop))
+        .route("/api/workspaces/{id}/settings", get(get_settings).put(put_settings))
         .route("/api/workspaces/{id}/checklist/reset", post(reset_checklist))
         .route("/api/workspaces/{id}/report", get(report))
         .route("/api/workspaces/{id}/review/publish", post(publish_review))
@@ -243,6 +245,21 @@ async fn chat(State(state): St, Path(id): Path<String>, Json(req): Json<ChatReq>
 
 async fn stop(State(state): St, Path(id): Path<String>) -> Json<Value> {
     Json(json!({ "stopped": agent::stop(&state, &id) }))
+}
+
+async fn get_settings(State(state): St, Path(id): Path<String>) -> ApiResult<settings::Settings> {
+    let ws = state.get(&id).ok_or_else(|| anyhow::anyhow!("no such workspace"))?;
+    Ok(Json(settings::load(&state.state_dir(&ws))?))
+}
+
+async fn put_settings(
+    State(state): St,
+    Path(id): Path<String>,
+    Json(req): Json<settings::Settings>,
+) -> ApiResult<settings::Settings> {
+    let ws = state.get(&id).ok_or_else(|| anyhow::anyhow!("no such workspace"))?;
+    settings::save(&state.state_dir(&ws), &req)?;
+    Ok(Json(req))
 }
 
 async fn reset_checklist(State(state): St, Path(id): Path<String>) -> ApiResult<Value> {

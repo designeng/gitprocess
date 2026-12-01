@@ -1,4 +1,11 @@
-export type Status = 'added' | 'modified' | 'removed' | 'proposed' | 'unchanged'
+/** Per-workspace settings; `model` is an alias the backend whitelists, null = CLI default. */
+export interface WorkspaceSettings {
+  model: string | null
+}
+
+export const MODEL_ALIASES = ['opus', 'sonnet', 'haiku'] as const
+
+export type Status ='added' | 'modified' | 'removed' | 'proposed' | 'unchanged'
 
 export interface FileRef {
   path: string
