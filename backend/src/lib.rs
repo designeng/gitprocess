@@ -231,7 +231,7 @@ async fn diff(State(state): St, Path(id): Path<String>, Query(q): Query<PathQ>) 
     let out = match &q.path {
         Some(p) => {
             let rel = safe_rel(p)?.to_string_lossy().to_string();
-            git::run("git", &["diff", &base, "--", &rel], Some(&ws.path)).await?
+            git::file_diff(&ws.path, &base, &rel).await?
         }
         None => git::run("git", &["diff", "--stat", &base], Some(&ws.path)).await?,
     };

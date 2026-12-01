@@ -25,6 +25,31 @@ pub async fn run(prog: &str, args: &[&str], cwd: Option<&Path>) -> Result<String
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// Diff of one file against `base`. `git diff` skips untracked files, so a new
+/// one is shown as an addition.
+pub async fn file_diff(dir: &Path, base: &str, rel: &str) -> Result<String> {
+    let tracked = run("git", &["diff", base, "--", rel], Some(dir)).await?;
+    if !tracked.is_empty() {
+        return Ok(tracked);
+    }
+    let args = ["--literal-pathspecs", "ls-files", "-z", "--others", "--exclude-standard", "--", rel];
+    // Exact match: a directory would list the files inside it.
+    if !run("git", &args, Some(dir)).await?.split('\0').any(|f| f == rel) {
+        return Ok(tracked);
+    }
+    // `--no-index` exits with 1 when the files differ, so `run` can't be used.
+    let out = Command::new("git")
+        .args(["diff", "--no-index", "--", "/dev/null", rel])
+        .current_dir(dir)
+        .output()
+        .await
+        .context("spawning git")?;
+    if !matches!(out.status.code(), Some(0 | 1)) {
+        bail!("git diff --no-index {rel} failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
 /// Accepts `https://github.com/owner/repo/pull/123[/...]` or `owner/repo#123`.
 pub fn parse_pr(input: &str) -> Option<(String, u64)> {
     let s = input.trim().trim_end_matches('/');
@@ -182,6 +207,10 @@ pub async fn remove(state: &AppState, id: &str) -> Result<()> {
         Kind::Pr => ws.repo.as_ref().map(|r| state.home.join("repos").join(r.replace('/', "__"))),
         Kind::Branch => ws.repo_path.clone(),
     };
+    // Git may refuse to remove a branch worktree, so don't cancel its agent first.
+    if ws.kind == Kind::Branch && state.running.lock().unwrap().contains_key(id) {
+        bail!("agent is working on this workspace — wait or press Stop");
+    }
     if let Some(tx) = state.running.lock().unwrap().remove(id) {
         let _ = tx.send(());
     }

@@ -401,6 +401,69 @@ mod tests {
         git(dir, &all).await.unwrap();
     }
 
+    /// A repository with one commit on `main`, and a state that doesn't know it yet.
+    async fn fixture(name: &str) -> (PathBuf, PathBuf, Arc<AppState>) {
+        let tmp = std::env::temp_dir().join(format!("gitprocess-{name}-{}", now_ms()));
+        let repo = tmp.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        std::fs::create_dir_all(tmp.join("app/config")).unwrap();
+        std::fs::write(tmp.join("app/config/checklist.json"), r#"{"criteria":[]}"#).unwrap();
+        sh(&repo, &["init", "-q", "-b", "main"]).await;
+        std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+        sh(&repo, &["add", "."]).await;
+        sh(&repo, &["commit", "-qm", "first"]).await;
+        let home = tmp.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let state = Arc::new(AppState::new(home, tmp.join("app").canonicalize().unwrap()).unwrap());
+        (tmp, repo, state)
+    }
+
+    #[tokio::test]
+    async fn failed_or_refused_removal_keeps_agent_running() {
+        let (tmp, repo, state) = fixture("remove").await;
+        sh(&repo, &["branch", "feature"]).await;
+        let id = open_repo(&state, repo.to_str().unwrap()).await.unwrap();
+        let br = open_branch(&state, &id, "refs/heads/feature").await.unwrap();
+        let wt = state.get(&br).unwrap().path;
+        std::fs::write(wt.join("new.txt"), "new\n").unwrap();
+
+        // Stand in for a running agent: `cancel` fires if it gets stopped.
+        let (tx, mut cancel) = tokio::sync::oneshot::channel();
+        state.running.lock().unwrap().insert(br.clone(), tx);
+        assert!(crate::git::remove(&state, &br).await.is_err());
+        assert!(state.running.lock().unwrap().contains_key(&br));
+        assert!(matches!(cancel.try_recv(), Err(tokio::sync::oneshot::error::TryRecvError::Empty)));
+
+        // Without an agent git still refuses the dirty worktree; a clean one goes.
+        state.running.lock().unwrap().remove(&br);
+        assert!(crate::git::remove(&state, &br).await.is_err());
+        assert!(state.get(&br).is_some() && wt.join("new.txt").exists());
+        std::fs::remove_file(wt.join("new.txt")).unwrap();
+        crate::git::remove(&state, &br).await.unwrap();
+        assert!(state.get(&br).is_none() && !wt.exists());
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[tokio::test]
+    async fn untracked_files_diff_as_additions() {
+        use crate::git::file_diff;
+        let (tmp, repo, _) = fixture("diff").await;
+        std::fs::create_dir_all(repo.join("dir")).unwrap();
+        std::fs::write(repo.join("dir/new file.txt"), "fresh\n").unwrap();
+        std::fs::write(repo.join(".gitignore"), "ignored.txt\n").unwrap();
+        std::fs::write(repo.join("ignored.txt"), "secret\n").unwrap();
+
+        let d = file_diff(&repo, "HEAD", "dir/new file.txt").await.unwrap();
+        assert!(d.contains("new file mode") && d.contains("+fresh"), "{d}");
+        // Unchanged, ignored, missing and directory paths stay empty.
+        for p in ["a.txt", "ignored.txt", "nope.txt", "dir"] {
+            assert_eq!(file_diff(&repo, "HEAD", p).await.unwrap(), "", "{p}");
+        }
+        std::fs::write(repo.join("a.txt"), "two\n").unwrap();
+        assert!(file_diff(&repo, "HEAD", "a.txt").await.unwrap().contains("+two"));
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
     #[tokio::test]
     async fn branches_worktrees_and_stash() {
         let tmp = std::env::temp_dir().join(format!("gitprocess-test-{}", now_ms()));
