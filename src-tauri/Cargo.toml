@@ -1,0 +1,20 @@
+[package]
+name = "gitprocess-desktop"
+version = "0.1.0"
+edition = "2024"
+description = "gitprocess desktop app"
+
+[[bin]]
+name = "gitprocess-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow = "1.0.105"
+dirs = "7.0.0"
+gitprocess = { path = "../backend" }
+tauri = { version = "2", features = [] }
+tokio = { version = "1.54.1", features = ["net"] }
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }

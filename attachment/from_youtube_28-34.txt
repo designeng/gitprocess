@@ -1,0 +1,202 @@
+[28:10] So, we're dealing with a lot of PRs
+[28:12] coming in, right? And I want to be able
+[28:14] to review PRs efficiently. Now, there's
+[28:17] so much code coming in, and it's in
+[28:18] different parts of the system that I'm
+[28:20] not familiar with. So, I want to have a
+[28:23] a way that of explaining PRs to myself
+[28:25] visually that's really easy for me to
+[28:27] internalize rapidly. So, here we go. I'm
+[28:30] going to do a couple of PR reviews. Uh
+[28:32] these are real PRs right now that are on
+[28:34] the Copilot SDK repo. Let's pick what
+[28:36] stuff we want to review. I'm going to
+[28:38] get some stuff that doesn't seem
+[28:39] trivial. So, let's get this Rust runtime
+[28:42] cache thing and we'll review that. And
+[28:44] we've got some internal architecture
+[28:46] change from one FFI library coffee to a
+[28:49] different one that's going on at the
+[28:50] moment. All right. So, I've started some
+[28:52] reviews and that's going to carry out a
+[28:54] workflow that I've defined where it's
+[28:56] going to clone a copy of those reviews
+[28:59] into work trees uh locally on my machine
+[29:01] and then it's going to go through a
+[29:02] review process that I have defined.
+[29:06] Okay? Let's see if it actually does
+[29:07] this. Obviously, we're relying on the 5G
+[29:09] again here, which is not being uh super
+[29:12] fast.
+[29:13] Let's see if it actually starts. Okay, I
+[29:15] think it started. Good. So, it's uh it's
+[29:18] cloned stuff and it's going to go
+[29:19] through whatever review process I
+[29:20] defined, but it's also going to produce
+[29:24] a visual representation of the pull
+[29:26] request to make it easier for me to
+[29:28] internalize. And I don't think we're
+[29:30] going to want to wait to see all of
+[29:31] these tasks happen. So, I'm going to go
+[29:33] to a workspace that I already created,
+[29:35] which is this one over here. This one's
+[29:36] slightly different because it's not
+[29:38] actually a review of
+[29:42] a PR. This is the application itself
+[29:44] that I'm building here. So, this is a
+[29:46] self-modifying application. Um as I
+[29:49] build it by giving instructions to this
+[29:51] agent, it updates this architecture
+[29:53] diagram in real time. So, we can see
+[29:55] we've got this React front end that uses
+[29:57] this Elk layout engine to represent
+[29:59] architecture. It goes over web sockets
+[30:01] to this back end and in turn that's
+[30:03] going to go out to get her APIs, Copilot
+[30:04] SDK and stuff. And this is all
+[30:06] interactive, so I could go over here and
+[30:08] say um which APIs add sub
+[30:12] items. If I want some more detail about
+[30:14] how a particular bit uh of the
+[30:16] architecture in the system works, I can
+[30:18] ask it a question and it will hopefully
+[30:20] update the diagram for me and then we
+[30:22] will get uh slightly better idea of
+[30:24] what's actually going on. So, you see
+[30:25] it's uh broken that down into a couple
+[30:27] of sub boxes. And I could keep working
+[30:29] on that if I wanted to.
+[30:31] Um let's see if my PR reviews have
+[30:33] completed yet. Okay, right. So, here's a
+[30:35] real PR that's in flight right now, and
+[30:37] we've got this nice diagram that depicts
+[30:39] it. I can see that underneath all of
+[30:41] this, we're changing this FFIRS
+[30:43] dependency. So, I should be able to
+[30:44] click and see Yeah, they've changed one
+[30:46] dependency for another. We can check
+[30:48] that they've wired it up to the
+[30:49] something here in the middle. Yes,
+[30:51] they've replaced this one thing with
+[30:52] another thing, and I can start to get a
+[30:54] picture of this. And I can have also
+[30:55] still ask questions to understand more
+[30:57] about how the PR works before I
+[30:59] eventually sign off on it. And that's
+[31:01] cool.
+[31:02] But, this is also a self-modifying
+[31:05] application, which which I think if
+[31:05] you're building something like this, you
+[31:07] should make it like that because it's
+[31:09] going to make a really good experience
+[31:10] for you. So, let's say
+[31:13] um it's still too much work for me to
+[31:14] review all these things uh just by
+[31:16] reading all the code because that would
+[31:17] take me ages to sort of internalize what
+[31:19] all the changes are and keep track of
+[31:21] whether I agree with all of them. So,
+[31:23] let's add a new feature to this where it
+[31:25] builds up a dynamic checklist according
+[31:27] to my criteria, so I'll know whether a
+[31:29] PR is ready to approve or not.
+[31:31] And um first, I'm just going to ask it
+[31:33] to design that feature for me. So, let's
+[31:35] say propose
+[31:37] how to add a review checklist
+[31:41] sidebar to left of chat. Um
+[31:45] you can hardcode
+[31:48] criteria for now. All right, I might
+[31:50] change the criteria. I don't know what
+[31:52] it's going to come up with. But anyway,
+[31:54] at the moment, I'm just asking it to
+[31:55] design and propose how the this feature
+[31:57] works. So, it should add some extra
+[32:00] boxes onto the architecture diagram
+[32:01] where it's going to show me where stuff
+[32:03] would get added and what it would be.
+[32:04] So, it's proposing we would add this
+[32:05] extra thing into the chat UI over here.
+[32:08] Presumably, we need some back-end stuff
+[32:10] as well, and yeah, it's proposing that
+[32:11] something would go in there. And I could
+[32:13] ask it for more details and break that
+[32:14] down and make myself really comfortable
+[32:16] with the architectural choices before it
+[32:18] happens, but just for now, I'm going to
+[32:20] say, "Yeah, implement it all. No tests
+[32:24] for now."
+[32:26] Okay. So, let's see if this actually
+[32:28] works. Um the idea being then that this
+[32:31] application doesn't have a fixed set of
+[32:33] features. Because this is only for me, I
+[32:35] don't need anyone's permission to change
+[32:37] it. I don't need to make PRs, I don't
+[32:39] need to actually go through a shipping
+[32:41] process. I just do anything I want
+[32:43] anytime I feel like. If I come with an
+[32:44] with an idea, it just gets added to the
+[32:46] app straight away. So, you see it's
+[32:48] working on it. It's added this review
+[32:49] checklist thing. It's modified some
+[32:51] files. Oh, the actual UI has just
+[32:53] appeared here in real time on the left
+[32:55] here. That's simply hot reloading. Like
+[32:57] there's nothing magic about that. You
+[32:59] can already hot reload your
+[33:00] applications. So, when the code gets
+[33:01] edited, it shows up here. And uh we can
+[33:04] see it's done a bunch of stuff. We can
+[33:06] see what has it wired into the top-level
+[33:09] thing. It's added this React stuff in
+[33:11] here. I can review it if I want to.
+[33:13] Can't really be bothered. Let's just uh
+[33:15] let's just try it out, okay? So, I can
+[33:17] see that it's made some back-end changes
+[33:19] and my hot reload system only hot
+[33:21] reloads the front end. So, I'm going to
+[33:22] um force it to restart so that we
+[33:25] actually get a working feature.
+[33:27] See if it does work.
+[33:29] Let's go back into where we were just
+[33:30] then.
+[33:33] Okay, let's actually try out. Now,
+[33:35] normally if it was doing a PR review, it
+[33:37] would update this checklist itself as it
+[33:38] goes. But, I'm just going to instruct
+[33:40] it. Let's say mark security
+[33:44] in checklist as yes.
+[33:47] And we should be able to verify that uh
+[33:49] the agent gave itself the power to
+[33:51] update this checklist based on any
+[33:53] information that's picked up. So, you
+[33:55] see yeah, it's marked that as yes.
+[33:56] That's good. Um I don't actually like
+[33:58] the UI very much right now because it's
+[33:59] quite hard to spot this little word yes.
+[34:01] But, again, the point of this is anytime
+[34:03] you come up with an idea for a change,
+[34:04] you just do it. So, I'll say use a green
+[34:08] BG
+[34:10] for yes, red for no in check
+[34:14] list.
+[34:15] And hopefully, it can just update the UI
+[34:17] design for me based on that instruction.
+[34:20] And there we go, it does. All right, so
+[34:21] we've now got a green background on
+[34:23] that. And we can keep on iterating our
+[34:25] way through this sort of thing.
+[34:28] Okay. So, uh
+[34:31] All right, cool. We're doing well. We've
+[34:33] got um a tool that is customized to my
+[34:36] own workflow. And I'm absolutely not
+[34:37] trying to sell this tool for you. I'm
+[34:38] not releasing it. Uh this is just some
+[34:40] vibe-coded thing that I've I used a few
+[34:42] months ago. Um my point here is purely
+[34:45] that whatever kind of workflow you want,
+[34:47] you can pull that sort of thing together
+[34:49] uh in something that just evolves in
+[34:50] whatever way you want as you go on, and
+[34:52] then give yourself some capabilities
+[34:54] that are unique to you. All right.

@@ -1,0 +1,192 @@
+use crate::models::{ChatEvent, Kind, ServerMsg, Workspace};
+use anyhow::{Context, Result};
+use notify::RecommendedWatcher;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tokio::sync::{broadcast, oneshot};
+
+pub struct AppState {
+    /// ~/.gitprocess — mirrors, worktrees, workspace registry.
+    pub home: PathBuf,
+    /// Source root of this app (prompts/, config/, backend/, frontend/).
+    pub app_root: PathBuf,
+    pub workspaces: Mutex<Vec<Workspace>>,
+    pub tx: broadcast::Sender<ServerMsg>,
+    /// Workspaces with a running agent, with the handle that cancels it.
+    pub running: Mutex<HashMap<String, oneshot::Sender<()>>>,
+    pub watcher: Mutex<Option<RecommendedWatcher>>,
+    /// Last content seen per watched file, to drop duplicate fs events.
+    pub last_seen: Mutex<HashMap<PathBuf, String>>,
+}
+
+impl AppState {
+    pub fn new(home: PathBuf, app_root: PathBuf) -> Result<Self> {
+        std::fs::create_dir_all(home.join("repos"))?;
+        std::fs::create_dir_all(home.join("worktrees"))?;
+        let (tx, _) = broadcast::channel(1024);
+        let mut list: Vec<Workspace> = std::fs::read_to_string(home.join("workspaces.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        list.retain(|w| w.kind == Kind::App || w.path.exists());
+        match list.iter_mut().find(|w| w.kind == Kind::App) {
+            Some(app) => app.path = app_root.clone(),
+            None => list.insert(
+                0,
+                Workspace {
+                    id: "app".into(),
+                    kind: Kind::App,
+                    title: "gitprocess (this app)".into(),
+                    path: app_root.clone(),
+                    repo: None,
+                    pr: None,
+                    url: None,
+                    base_ref: None,
+                    base_sha: None,
+                    session_id: None,
+                    created_at: crate::models::now_ms(),
+                },
+            ),
+        }
+        let state = Self {
+            home,
+            app_root,
+            workspaces: Mutex::new(list),
+            tx,
+            running: Mutex::new(HashMap::new()),
+            watcher: Mutex::new(None),
+            last_seen: Mutex::new(HashMap::new()),
+        };
+        state.save()?;
+        Ok(state)
+    }
+
+    pub fn save(&self) -> Result<()> {
+        let list = self.workspaces.lock().unwrap().clone();
+        std::fs::write(self.home.join("workspaces.json"), serde_json::to_string_pretty(&list)?)?;
+        Ok(())
+    }
+
+    pub fn get(&self, id: &str) -> Option<Workspace> {
+        self.workspaces.lock().unwrap().iter().find(|w| w.id == id).cloned()
+    }
+
+    pub fn find_by_path(&self, path: &Path) -> Option<Workspace> {
+        self.workspaces.lock().unwrap().iter().find(|w| w.path == path).cloned()
+    }
+
+    pub fn upsert(&self, ws: Workspace) {
+        {
+            let mut list = self.workspaces.lock().unwrap();
+            match list.iter_mut().find(|w| w.id == ws.id) {
+                Some(existing) => *existing = ws,
+                None => list.push(ws),
+            }
+        }
+        let _ = self.save();
+        self.broadcast_workspaces();
+    }
+
+    pub fn update(&self, id: &str, f: impl FnOnce(&mut Workspace)) {
+        {
+            let mut list = self.workspaces.lock().unwrap();
+            if let Some(w) = list.iter_mut().find(|w| w.id == id) {
+                f(w);
+            }
+        }
+        let _ = self.save();
+    }
+
+    pub fn remove(&self, id: &str) {
+        self.workspaces.lock().unwrap().retain(|w| w.id != id);
+        let _ = self.save();
+        self.broadcast_workspaces();
+    }
+
+    pub fn busy_ids(&self) -> Vec<String> {
+        self.running.lock().unwrap().keys().cloned().collect()
+    }
+
+    pub fn broadcast_workspaces(&self) {
+        let list = self.workspaces.lock().unwrap().clone();
+        let _ = self.tx.send(ServerMsg::Workspaces { list, busy: self.busy_ids() });
+    }
+
+    /// Append a chat event to the workspace's persistent log and push it to browsers.
+    pub fn chat(&self, id: &str, event: ChatEvent) {
+        // Logs live outside the worktree: a PR's worktree dir must be empty until `git worktree add`.
+        let dir = self.home.join("chats");
+        let _ = std::fs::create_dir_all(&dir);
+        if let Ok(mut f) =
+            std::fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{id}.jsonl")))
+        {
+            let _ = writeln!(f, "{}", serde_json::to_string(&event).unwrap_or_default());
+        }
+        let _ = self.tx.send(ServerMsg::Chat { workspace: id.into(), event });
+    }
+
+    pub fn chat_history(&self, ws: &Workspace) -> Vec<ChatEvent> {
+        std::fs::read_to_string(self.home.join("chats").join(format!("{}.jsonl", ws.id)))
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| serde_json::from_str(l).ok())
+            .collect()
+    }
+
+    pub fn snapshot(&self, ws: &Workspace) -> Value {
+        let read = |name: &str| -> Value {
+            std::fs::read_to_string(ws.state_dir().join(name))
+                .ok()
+                .and_then(|s| serde_json::from_str(&s).ok())
+                .unwrap_or(Value::Null)
+        };
+        json!({
+            "workspace": ws,
+            "diagram": read("diagram.json"),
+            "checklist": read("checklist.json"),
+            "chat": self.chat_history(ws),
+            "busy": self.running.lock().unwrap().contains_key(&ws.id),
+        })
+    }
+
+    /// Make sure `.prviz/` exists with a diagram and a checklist, and is being watched.
+    pub fn init_state_dir(&self, ws: &Workspace) -> Result<()> {
+        let dir = ws.state_dir();
+        std::fs::create_dir_all(&dir)?;
+        let diagram = dir.join("diagram.json");
+        if !diagram.exists() {
+            std::fs::write(&diagram, "{\n  \"nodes\": [],\n  \"edges\": []\n}\n")?;
+        }
+        let checklist = dir.join("checklist.json");
+        if !checklist.exists() {
+            std::fs::write(&checklist, serde_json::to_string_pretty(&self.default_checklist()?)?)?;
+        }
+        crate::watch::watch_dir(self, &dir)
+    }
+
+    /// Build a fresh checklist from config/checklist.json (criteria are user-editable).
+    pub fn default_checklist(&self) -> Result<Value> {
+        let path = self.app_root.join("config/checklist.json");
+        let raw = std::fs::read_to_string(&path).with_context(|| format!("reading {path:?}"))?;
+        let cfg: Value = serde_json::from_str(&raw)?;
+        let items: Vec<Value> = cfg["criteria"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|c| {
+                json!({
+                    "id": c["id"],
+                    "label": c["label"],
+                    "hint": c["hint"],
+                    "status": "unknown",
+                    "note": ""
+                })
+            })
+            .collect();
+        Ok(json!({ "items": items }))
+    }
+}

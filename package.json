@@ -1,0 +1,14 @@
+{
+  "name": "gitprocess",
+  "private": true,
+  "scripts": {
+    "tauri": "tauri",
+    "desktop:dev": "./scripts/desktop-dev.sh",
+    "desktop:build": "tauri build",
+    "desktop:dmg": "tauri build --bundles dmg",
+    "desktop:install": "tauri build && rm -rf /Applications/gitprocess.app && cp -R target/release/bundle/macos/gitprocess.app /Applications/"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

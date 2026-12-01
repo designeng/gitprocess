@@ -1,0 +1,44 @@
+{
+  "title": "gitprocess — architecture",
+  "nodes": [
+    { "id": "browser", "label": "React UI", "kind": "ui · Vite + TS", "status": "unchanged",
+      "description": "Single page: workspace sidebar, review checklist, ELK diagram, chat. Hot-reloads on edit.",
+      "children": [
+        { "id": "ui-sidebar", "label": "Sidebar", "kind": "component", "files": [{ "path": "frontend/src/components/Sidebar.tsx" }] },
+        { "id": "ui-checklist", "label": "Checklist", "kind": "component", "files": [{ "path": "frontend/src/components/Checklist.tsx" }] },
+        { "id": "ui-diagram", "label": "Diagram", "kind": "elkjs + SVG", "files": [{ "path": "frontend/src/components/Diagram.tsx" }] },
+        { "id": "ui-chat", "label": "Chat", "kind": "component", "files": [{ "path": "frontend/src/components/Chat.tsx" }] },
+        { "id": "ui-api", "label": "api.ts", "kind": "REST + WS client", "files": [{ "path": "frontend/src/api.ts" }] }
+      ] },
+    { "id": "backend", "label": "Rust backend", "kind": "service · axum", "status": "unchanged",
+      "description": "HTTP API and websocket push. Owns workspaces, runs the agent, watches `.prviz/`.",
+      "children": [
+        { "id": "be-http", "label": "HTTP + /ws", "kind": "main.rs", "files": [{ "path": "backend/src/main.rs" }] },
+        { "id": "be-agent", "label": "Agent runner", "kind": "agent.rs", "files": [{ "path": "backend/src/agent.rs" }] },
+        { "id": "be-git", "label": "PR worktrees", "kind": "git.rs", "files": [{ "path": "backend/src/git.rs" }] },
+        { "id": "be-watch", "label": "File watcher", "kind": "watch.rs · notify", "files": [{ "path": "backend/src/watch.rs" }] },
+        { "id": "be-state", "label": "State + chat log", "kind": "state.rs", "files": [{ "path": "backend/src/state.rs" }] }
+      ] },
+    { "id": "claude", "label": "claude CLI", "kind": "external · agent", "status": "unchanged",
+      "description": "Claude Code in print mode with stream-json output, resumed per workspace." },
+    { "id": "prviz", "label": ".prviz/*.json", "kind": "files", "status": "unchanged",
+      "description": "diagram.json, checklist.json, chat.jsonl: the agent's UI surface." },
+    { "id": "gh", "label": "GitHub (gh + git)", "kind": "external", "status": "unchanged" },
+    { "id": "prompts", "label": "prompts/ + config/", "kind": "files", "status": "unchanged",
+      "description": "System prompts and checklist criteria, re-read on every message.",
+      "files": [{ "path": "prompts/review.md" }, { "path": "prompts/app.md" }, { "path": "prompts/common.md" }, { "path": "config/checklist.json" }] }
+  ],
+  "edges": [
+    { "id": "e1", "from": "ui-api", "to": "be-http", "label": "REST + WebSocket" },
+    { "id": "e2", "from": "be-http", "to": "be-agent" },
+    { "id": "e3", "from": "be-http", "to": "be-git" },
+    { "id": "e4", "from": "be-agent", "to": "claude", "label": "spawn, stream-json" },
+    { "id": "e5", "from": "claude", "to": "prviz", "label": "Edit/Write" },
+    { "id": "e6", "from": "be-watch", "to": "prviz", "label": "watch" },
+    { "id": "e7", "from": "be-git", "to": "gh", "label": "clone / fetch" },
+    { "id": "e8", "from": "be-agent", "to": "prompts", "label": "reads" },
+    { "id": "e9", "from": "ui-diagram", "to": "ui-api" },
+    { "id": "e10", "from": "ui-chat", "to": "ui-api" },
+    { "id": "e11", "from": "ui-checklist", "to": "ui-api" }
+  ]
+}

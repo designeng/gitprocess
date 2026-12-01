@@ -1,0 +1,11 @@
+{
+  "criteria": [
+    { "id": "purpose",     "label": "Purpose is clear",       "hint": "The PR does one coherent thing, and the description matches the code." },
+    { "id": "correctness", "label": "Logic is correct",       "hint": "No obvious bugs, edge cases handled, error paths sane." },
+    { "id": "security",    "label": "Security",               "hint": "No injection, unsafe deserialization, secrets, unchecked input, new unsafe/FFI hazards." },
+    { "id": "api",         "label": "Public API / compat",    "hint": "Breaking changes are intentional and documented." },
+    { "id": "deps",        "label": "Dependencies",           "hint": "New or swapped dependencies are justified, maintained, and license-compatible." },
+    { "id": "tests",       "label": "Tests",                  "hint": "Changed behaviour is covered by tests." },
+    { "id": "arch",        "label": "Fits the architecture",  "hint": "Changes land in the right layer, no new tangles." }
+  ]
+}

@@ -1,0 +1,204 @@
+//! Cloning PRs into local worktrees with `git` + `gh`.
+
+use crate::models::{now_ms, ChatEvent, Kind, Workspace};
+use crate::state::AppState;
+use anyhow::{anyhow, bail, Context, Result};
+use serde_json::Value;
+use std::path::Path;
+use std::sync::Arc;
+use tokio::process::Command;
+
+pub async fn run(prog: &str, args: &[&str], cwd: Option<&Path>) -> Result<String> {
+    let mut cmd = Command::new(prog);
+    cmd.args(args);
+    if let Some(c) = cwd {
+        cmd.current_dir(c);
+    }
+    let out = cmd.output().await.with_context(|| format!("spawning {prog}"))?;
+    if !out.status.success() {
+        bail!(
+            "{prog} {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Accepts `https://github.com/owner/repo/pull/123[/...]` or `owner/repo#123`.
+pub fn parse_pr(input: &str) -> Option<(String, u64)> {
+    let s = input.trim().trim_end_matches('/');
+    if let Some(rest) = s.split("github.com/").nth(1) {
+        let parts: Vec<&str> = rest.split('/').collect();
+        if parts.len() >= 4 && parts[2] == "pull" {
+            return Some((format!("{}/{}", parts[0], parts[1]), parts[3].parse().ok()?));
+        }
+        return None;
+    }
+    let (repo, n) = s.split_once('#')?;
+    if repo.split('/').count() != 2 {
+        return None;
+    }
+    Some((repo.to_string(), n.parse().ok()?))
+}
+
+pub fn pr_id(repo: &str, n: u64) -> String {
+    format!("{}-pr{}", repo.replace('/', "__"), n)
+}
+
+/// Register the workspace immediately, then clone/fetch in the background and
+/// kick off the review agent when the worktree is ready.
+pub fn start_review(state: Arc<AppState>, input: &str) -> Result<String> {
+    let (repo, n) = parse_pr(input).ok_or_else(|| anyhow!("can't parse PR reference: {input}"))?;
+    let id = pr_id(&repo, n);
+    if state.running.lock().unwrap().contains_key(&id) {
+        bail!("{id} is busy");
+    }
+    let path = state.home.join("worktrees").join(&id);
+    let existing = state.get(&id);
+    let ws = existing.clone().unwrap_or(Workspace {
+        id: id.clone(),
+        kind: Kind::Pr,
+        title: format!("{repo}#{n}"),
+        path: path.clone(),
+        repo: Some(repo.clone()),
+        pr: Some(n),
+        url: Some(format!("https://github.com/{repo}/pull/{n}")),
+        base_ref: None,
+        base_sha: None,
+        session_id: None,
+        created_at: now_ms(),
+    });
+    state.upsert(ws);
+
+    let st = state.clone();
+    let id2 = id.clone();
+    tokio::spawn(async move {
+        st.chat(&id2, ChatEvent::new("system", format!("Fetching {repo}#{n}…")));
+        match prepare(&st, &id2, &repo, n).await {
+            Ok(fresh) => {
+                let msg = if fresh {
+                    "Review this pull request following your review workflow.".to_string()
+                } else {
+                    "The PR branch was re-fetched (it may have new commits). Re-check the diff against the base, update the diagram and the checklist, and summarize what changed since your last review.".to_string()
+                };
+                if let Err(e) = crate::agent::send(st.clone(), &id2, msg, None) {
+                    st.chat(&id2, ChatEvent::new("error", e.to_string()));
+                }
+            }
+            Err(e) => st.chat(&id2, ChatEvent::new("error", format!("{e:#}"))),
+        }
+    });
+    Ok(id)
+}
+
+/// Returns true when the worktree was created for the first time.
+async fn prepare(state: &AppState, id: &str, repo: &str, n: u64) -> Result<bool> {
+    let info: Value = serde_json::from_str(
+        &run(
+            "gh",
+            &[
+                "pr", "view", &n.to_string(), "--repo", repo, "--json",
+                "title,baseRefName,headRefName,url,author,body,additions,deletions,changedFiles",
+            ],
+            None,
+        )
+        .await?,
+    )?;
+    let base = info["baseRefName"].as_str().unwrap_or("main").to_string();
+
+    let mirror = state.home.join("repos").join(repo.replace('/', "__"));
+    if !mirror.exists() {
+        state.chat(id, ChatEvent::new("system", format!("Cloning {repo} (blobless)…")));
+        let m = mirror.to_string_lossy().to_string();
+        run("gh", &["repo", "clone", repo, &m, "--", "--filter=blob:none", "--no-checkout"], None)
+            .await?;
+    }
+    let pr_ref = format!("refs/gitprocess/pr-{n}");
+    run(
+        "git",
+        &[
+            "fetch", "--force", "origin",
+            &format!("+refs/pull/{n}/head:{pr_ref}"),
+            &format!("+refs/heads/{base}:refs/remotes/origin/{base}"),
+        ],
+        Some(&mirror),
+    )
+    .await?;
+
+    // .prviz/ must never show up as a change in the PR worktree.
+    let exclude = mirror.join(".git/info/exclude");
+    let cur = std::fs::read_to_string(&exclude).unwrap_or_default();
+    if !cur.lines().any(|l| l.trim() == ".prviz/") {
+        std::fs::create_dir_all(exclude.parent().unwrap())?;
+        std::fs::write(&exclude, format!("{cur}\n.prviz/\n"))?;
+    }
+
+    let ws = state.get(id).ok_or_else(|| anyhow!("workspace vanished"))?;
+    let fresh = !ws.path.join(".git").exists();
+    if fresh {
+        let p = ws.path.to_string_lossy().to_string();
+        run("git", &["worktree", "add", "--detach", "--force", &p, &pr_ref], Some(&mirror)).await?;
+    } else {
+        run("git", &["checkout", "--detach", "--force", &pr_ref], Some(&ws.path)).await?;
+    }
+    let base_sha = run("git", &["merge-base", &format!("origin/{base}"), "HEAD"], Some(&ws.path))
+        .await?
+        .trim()
+        .to_string();
+    let canon = ws.path.canonicalize()?;
+    let title = format!("{repo}#{n}: {}", info["title"].as_str().unwrap_or(""));
+    state.update(id, |w| {
+        w.path = canon;
+        w.title = title;
+        w.base_ref = Some(base.clone());
+        w.base_sha = Some(base_sha.clone());
+        w.url = info["url"].as_str().map(String::from).or(w.url.take());
+    });
+    let ws = state.get(id).unwrap();
+    state.init_state_dir(&ws)?;
+    std::fs::write(ws.state_dir().join("pr.json"), serde_json::to_string_pretty(&info)?)?;
+    state.broadcast_workspaces();
+
+    let stat = run("git", &["diff", "--stat", &base_sha], Some(&ws.path)).await.unwrap_or_default();
+    state.chat(
+        id,
+        ChatEvent::new(
+            "system",
+            format!("Worktree ready at {} (base {base} @ {})\n{stat}", ws.path.display(), &base_sha[..base_sha.len().min(10)]),
+        ),
+    );
+    Ok(fresh)
+}
+
+/// Remove a PR worktree and forget the workspace.
+pub async fn remove(state: &AppState, id: &str) -> Result<()> {
+    let ws = state.get(id).ok_or_else(|| anyhow!("no such workspace"))?;
+    if ws.kind != Kind::Pr {
+        bail!("only PR workspaces can be removed");
+    }
+    if let Some(tx) = state.running.lock().unwrap().remove(id) {
+        let _ = tx.send(());
+    }
+    if let Some(repo) = &ws.repo {
+        let mirror = state.home.join("repos").join(repo.replace('/', "__"));
+        let p = ws.path.to_string_lossy().to_string();
+        let _ = run("git", &["worktree", "remove", "--force", &p], Some(&mirror)).await;
+    }
+    let _ = std::fs::remove_dir_all(&ws.path);
+    let _ = std::fs::remove_file(state.home.join("chats").join(format!("{id}.jsonl")));
+    state.remove(id);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn parses_pr_refs() {
+        assert_eq!(parse_pr("https://github.com/a/b/pull/12"), Some(("a/b".into(), 12)));
+        assert_eq!(parse_pr("https://github.com/a/b/pull/12/files"), Some(("a/b".into(), 12)));
+        assert_eq!(parse_pr("a/b#7"), Some(("a/b".into(), 7)));
+        assert_eq!(parse_pr("nonsense"), None);
+    }
+}

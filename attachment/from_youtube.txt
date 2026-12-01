@@ -1,0 +1,1647 @@
+[00:10] Uh right. Hello, everybody. Um good
+[00:13] afternoon. Thank you for coming here.
+[00:15] It's always lovely to see a big wall of
+[00:17] faces uh
+[00:18] gloomily in the in the dim light. Um my
+[00:21] name is Steve. I probably know a whole
+[00:23] bunch of you cuz I've been to loads of
+[00:24] these NDC Oslo conferences. Uh some of
+[00:27] my favorite events here uh
+[00:29] at NDC Oslo.
+[00:30] Um so, I'm really glad you're here. I
+[00:32] hope you had a good lunch. I hope you're
+[00:34] full up with um
+[00:36] whatever kind of food is going to give
+[00:38] you the energy to see lots of code and
+[00:39] think about lots of uh new concepts all
+[00:42] in a big rush. So, yes, I am Steve. I
+[00:45] work at Microsoft. Um I have been
+[00:49] working for the last year on GitHub
+[00:51] Copilot, the coding agent that I'm sure
+[00:53] a lot of you use. Shall we do a hands up
+[00:55] if you use Copilot? Yeah, mix of all and
+[00:58] feel involved. Great. So, I'm sure the
+[01:00] rest of you use other things as well,
+[01:02] other kind of AI coding systems. Um and
+[01:05] I've been on that team for about a year
+[01:07] and um it's been
+[01:09] a bit of a a rush actually working on
+[01:12] that. Um it feels like everything's
+[01:14] changing so fast. So much of my work
+[01:17] style, my workflow, my expectation about
+[01:20] what work even is has changed so much
+[01:22] during that time. And it's exciting and
+[01:25] it's scary and it's weird and I'm sure a
+[01:27] lot of you are feeling something similar
+[01:29] to that
+[01:32] a lot of change to deal with over the
+[01:34] last 12 months and it's probably going
+[01:36] to continue.
+[01:38] So, what we're going to think about in
+[01:39] this talk is not just, you know, what
+[01:42] are all these AI things that are coming
+[01:43] at us that we have to deal with, but
+[01:45] rather how can we make our own thing?
+[01:47] How can we customize this? How can we
+[01:49] create our own alternatives to all the
+[01:52] standard agent harness and coding tools
+[01:54] that are out there and make something
+[01:55] that's more unique for us and that would
+[01:58] allow you to bring some sort of
+[02:00] distinctive contribution
+[02:02] that's gives you powers that nobody else
+[02:04] has because it's really tuned to the way
+[02:06] you want to work.
+[02:08] So,
+[02:09] before we get there, let's just think a
+[02:11] little bit about some of the scale of
+[02:12] the change that we've been seeing. So,
+[02:14] since I'm in the GitHub org now, I see
+[02:16] this like massive exponential growth in
+[02:19] the rate at which code is landing. The
+[02:22] rate at which people are producing,
+[02:24] emerging, and shipping code is going up
+[02:27] so fast. And why is that? Well,
+[02:29] obviously it's because people are
+[02:31] equipped to produce more through AI than
+[02:33] they were before. It's not just on an
+[02:34] industry-wide scale, but also on our
+[02:37] individual projects. Um I I quite often
+[02:40] like to show stats about the team I'm
+[02:42] working on, and we can see how this is
+[02:43] changing over time. So, this was from 5
+[02:46] months ago,
+[02:47] and uh I showed this in another talk
+[02:49] back then, and at that time I was making
+[02:51] the claim that, "Look, we're working so
+[02:53] fast. Look at our velocity. There's only
+[02:55] 12 of us on this team, and we're
+[02:56] shipping over 200 pull requests a month.
+[02:59] Isn't that remarkable?" But, you know,
+[03:00] another 5 months later and it's doubled
+[03:02] again. And partly that's because we've
+[03:04] grown the team, but it's not exclusively
+[03:06] for that reason. It's also because
+[03:08] everybody is now just expecting to ship
+[03:11] more stuff. And even if it was just that
+[03:14] the team was growing, this still means
+[03:15] that we've now doubled the amount of
+[03:17] change that each person individually has
+[03:19] to deal with. Like, I have to be aware
+[03:21] that 400 separate things have changed
+[03:24] over the last month, some of which could
+[03:25] be very consequential.
+[03:27] Okay. So, what is it that people are
+[03:30] using? The standard coding agent
+[03:32] harnesses that most people are using,
+[03:34] often people are using these CLI based
+[03:37] tools. We've got Claude Code up there up
+[03:38] on the left, the thing that really
+[03:40] kickstarted all this. We've got
+[03:43] model specific ones like Codex and
+[03:46] Gemini, and we've got multimodal ones
+[03:48] like Copilot CLI, which is one of the
+[03:50] ones that one of the things I work on.
+[03:52] And I'm sure many of you are using these
+[03:54] kinds of tools, uh but you're not
+[03:56] necessarily just doing CLI based tools.
+[03:59] I'm sure a lot of you are working inside
+[04:01] IDEs using things like the agent mode in
+[04:04] VS Code, or you're using some other
+[04:06] product like Cursor, and working with
+[04:09] your agent through that. But, it's not
+[04:11] even all just, you know, traditional
+[04:13] local tools. We're doing stuff in the
+[04:15] cloud, as well, now. For a long time,
+[04:17] it's been possible to run Copilot and
+[04:19] Cloud and Codex inside github.com to
+[04:21] work directly on your issues and pull
+[04:23] requests there. And we're increasingly
+[04:25] moving towards a world where things are
+[04:27] automated in the cloud, creating this
+[04:29] pipeline of software delivery that you
+[04:32] can set up within your repo. And if you
+[04:35] are working locally, and you're managing
+[04:37] lots of agents all at once, we've got
+[04:38] tooling for that. Like, you know, we've
+[04:40] got the GitHub Copilot desktop app. And
+[04:43] this does give rise to people producing
+[04:45] a lot more code. And if you look at all
+[04:47] that, you might think,
+[04:49] "Okay, it's great. We produced loads
+[04:51] more code, but like, what is this doing
+[04:53] to us as an industry? Or what is this
+[04:55] doing to me for my individual career
+[04:57] prospects? Like, is this turning me into
+[05:00] just a replaceable cog? Like, are we all
+[05:01] just fungible pieces now? All we do is
+[05:04] just write prompts, and everybody gets
+[05:06] the same result because everyone writes
+[05:07] the same kind of prompts. Like, how can
+[05:09] I differentiate myself in this world?"
+[05:12] So, we'll talk about that. We'll talk
+[05:14] about how this actually gives you an
+[05:16] opportunity to produce some new kinds of
+[05:19] tools and capabilities that uniquely
+[05:21] match your own preferences and work
+[05:23] styles, and can evolve with you, and
+[05:26] allow you to create a distinctive kind
+[05:28] of contribution.
+[05:29] But, before we get to actually writing
+[05:31] some of that, we need to understand
+[05:32] what's going on on the inside of these
+[05:34] things. Cuz if you're going to create
+[05:35] your own alternate agent harness, you
+[05:37] probably don't want to just repeat all
+[05:39] the mistakes of the past. You probably
+[05:41] want to know how these things work on
+[05:42] the inside, so that you could create
+[05:44] your own if you wanted to. So, let's
+[05:47] talk about that. Let's talk about what
+[05:48] an agent harness is on the inside, and
+[05:50] give you enough intuition that,
+[05:52] hopefully, you could go and build your
+[05:53] own one of them this evening if you
+[05:55] wanted to. All right. So,
+[05:58] I've got some code over here. Um it
+[06:01] might look like I've got a lot of code,
+[06:02] but actually, like, 30-something lines.
+[06:03] It's not too bad. All right? And um I've
+[06:06] defined this class here called agent
+[06:08] that we're going to be working with and
+[06:10] that's going to keep track of a
+[06:12] conversation that we're having with the
+[06:14] user, which is going to be a set of
+[06:15] messages. And what we'll do is we'll
+[06:18] start by creating an instance of that.
+[06:20] And we'll give it some initial prompt
+[06:22] content. Like this is a very simple
+[06:24] system prompt just saying like do good,
+[06:26] please. In a real agent harness, you've
+[06:28] probably got thousands of lines of
+[06:29] instructions about like what it even
+[06:31] means to be good as a software
+[06:32] developer. And you can read up what the
+[06:34] actual system prompts are for agent
+[06:36] harnesses if you want to get some ideas.
+[06:37] And then we've basically the whole thing
+[06:39] is two loops like one nested inside
+[06:41] another. On the outside we've got the
+[06:43] user input loop where we take some input
+[06:45] from the user and then we send it to the
+[06:48] agent which runs a turn. What's a turn?
+[06:50] Well, it's the agent's turn to do
+[06:51] something. And what's the agent going to
+[06:53] do? Well, it's going to um
+[06:56] keep track of the input that the user
+[06:58] has sent by adding it to its list of
+[07:00] messages. Ignore this stuff. Then it's
+[07:02] going to send a request to some LLM on
+[07:05] the back end in the cloud somewhere to
+[07:06] say given this conversation, give me the
+[07:09] agent's next message. And it will do
+[07:11] that. And the agent's next message might
+[07:13] just be plain text or it might be an
+[07:16] instruction to invoke some tools. I'm
+[07:18] not going to go into too much detail
+[07:19] about the protocol, but it replies in a
+[07:21] special format that means I want to call
+[07:23] a tool that you've defined. We haven't
+[07:24] actually defined any yet. And we'll
+[07:26] execute the tool. But we don't just do
+[07:28] it once. We have a tool calling loop
+[07:31] which means that the agent can reply
+[07:32] with some tools and then based on those
+[07:34] output call do some more tools and then
+[07:36] based on that do some more tools. And it
+[07:38] can do that as many times as it likes or
+[07:40] you can impose a limit if you want to
+[07:42] until eventually it stops issuing tool
+[07:44] calls and we can return the final result
+[07:46] back to the user. So this is the tool
+[07:47] calling loop which I'm sure that a lot
+[07:49] of you will have heard of and it's not
+[07:51] that difficult. So let's use it.
+[07:53] So over here I'm going to say like
+[07:55] what's 1 + 1 and we'll send our message
+[07:59] to the agent to the LLM there and it
+[08:01] comes back with the reply. And if we
+[08:02] look at the actual conversation, it's
+[08:04] what you expect. It's the the prompt and
+[08:06] the user message. Great. Now we want to
+[08:08] actually build a code and coding agent
+[08:10] here, not just a basic chatbot. So, it
+[08:12] needs to be able to work with our files,
+[08:14] and I could ask it something like list
+[08:17] the files
+[08:19] here.
+[08:20] And what's it going to do? It's going to
+[08:22] say, "I can't see your files. What are
+[08:24] you talking about?" Because it doesn't
+[08:26] have any tools. How could it know what
+[08:28] files there are? It can't just magically
+[08:29] know what's on your hard drive. We're
+[08:31] going to have to give it some tools if
+[08:33] we want to make it connect to our files.
+[08:35] And this can be quite simple and yet
+[08:37] still very powerful. So, at a very
+[08:39] simple level, I'm going to give it a
+[08:40] tool for reading files, and while we're
+[08:43] here, we might as well also give it a
+[08:44] writing file tool as well. So, a tool is
+[08:47] some metadata that describes something
+[08:49] that the agent can ask us to do. And the
+[08:51] metadata has got a schema. So, here
+[08:53] we've got the path of the file we want
+[08:54] to read, and then when we get the
+[08:56] instruction to invoke it, we'll run some
+[08:58] deterministic code here, reads the file,
+[09:00] returns it to the model, and it can
+[09:01] carry on. Similarly for write file, but
+[09:04] we'll also add um the ability to supply
+[09:06] some content that will overwrite the
+[09:07] file on disk with. All right. So, now
+[09:10] I'm going to do this again, and I'm
+[09:12] actually running this inside this
+[09:13] directory
+[09:15] uh here called workspace, which has just
+[09:18] got a readme file in it. So, that should
+[09:19] be the only thing that it will actually
+[09:21] see. So, if I go over here and say,
+[09:23] "What's in readme.md?"
+[09:26] Hopefully, it will be smart enough to
+[09:27] invoke the open file tool or read file,
+[09:30] whatever I called it, and you see it
+[09:31] actually gets back the result. And we
+[09:33] can look at that in the conversation
+[09:34] history if we want to. We can see I said
+[09:37] what's in readme, it replied with an
+[09:39] instruction to call a function with
+[09:41] these arguments, I gave it this output,
+[09:43] and it generated a response based on
+[09:44] that.
+[09:46] Now, to make this into something that's
+[09:47] really got more powers, I'm going to
+[09:49] also give it a shell tool. This is like
+[09:51] the most powerful general-purpose tool
+[09:53] possible. It can invoke arbitrary
+[09:55] commands on my laptop. And at this
+[09:58] stage, I haven't insert added any
+[10:00] sandboxing or permissions or any
+[10:02] guardrails whatsoever. So, this is
+[10:04] really quite dangerous, and I'm just
+[10:05] hoping it doesn't format my hard drive
+[10:07] when I run this again, but it should,
+[10:10] now if it's behaving properly be able to
+[10:12] do things like list the files here. It
+[10:14] will presumably make a decision to use
+[10:16] the shell tool to read the list of files
+[10:18] and you can see it does and I could say
+[10:20] something like make a Fibonacci
+[10:23] generator which I don't need to spell
+[10:25] right
+[10:26] index.js.
+[10:28] And you know, because it uses all of its
+[10:30] knowledge that's been baked into the
+[10:32] model, it'll write a file and we get our
+[10:34] actual file on disk. Here it is and we
+[10:36] could start working on that code doing
+[10:38] shell tools and so on. All right, cool.
+[10:40] So, we're doing pretty well and in a
+[10:43] sense, we've actually already achieved
+[10:46] everything that's needed for a full
+[10:47] coding agent. We've got an LLM, we've
+[10:49] got an input loop and we've got a shell
+[10:51] tool and theoretically that can now do
+[10:54] absolutely anything, but we will still
+[10:57] run into a lot of trouble in practice.
+[10:59] So, a real coding agent has to deal with
+[11:01] a lot of other stuff.
+[11:02] Um let's talk about the context window
+[11:05] length limitation. As I'm sure you know,
+[11:07] LLMs can only process a certain amount
+[11:09] of input at once and usually that's
+[11:11] hundreds of thousands of tokens, maybe a
+[11:13] million or whatever, but for the
+[11:14] purposes of this demo, I've
+[11:17] artificially limited mine to just 2,000
+[11:19] tokens, all right? So, let's see what
+[11:21] happens when it exceeds its capacity.
+[11:24] We've already used 1,500 tokens building
+[11:26] up this so far. Now, I'll ask it
+[11:28] something else. What is 1 + 1?
+[11:31] And it's just under the limit there,
+[11:33] 1,900.
+[11:35] Let's
+[11:35] force it over the limit. It's now over
+[11:37] the limit and we're getting this error
+[11:39] 400, your input exceeds the maximum
+[11:41] length. Right, so that's not the kind of
+[11:43] user experience we want. We need some
+[11:45] way of keeping it within the context
+[11:48] window limits. So, this introduces the
+[11:51] notion of compaction which if you wanted
+[11:53] to implement yourself, you could. It's
+[11:55] not that hard. I'm going to start by
+[11:57] doing it in a super naive and kind of
+[11:59] unhelpful way using the simplest
+[12:02] compaction strategy I can think of which
+[12:04] is just to discard all the information.
+[12:06] All right, very very basic. So, what I'm
+[12:08] going to do here is just before we call
+[12:10] the LLM to get a response. I'm going to
+[12:14] um do this very naive compaction. I'm
+[12:17] going to check how many tokens were we
+[12:19] about to send. If it's too many, then I
+[12:21] need some strategy for clearing out some
+[12:24] space. So, my incredibly naive strategy
+[12:27] is I'm just going to delete everything
+[12:28] before the most recent message. So,
+[12:30] we'll find the most recent message and
+[12:32] we'll slice away everything prior to
+[12:34] that. Okay? Now, just for demo purposes,
+[12:36] I'm going to tighten the limit even more
+[12:37] to 1,000 so I don't have to type in so
+[12:40] much stuff.
+[12:41] And we'll see now, hopefully, it doesn't
+[12:44] exceed its limits. Let's give it some
+[12:46] info like my name is Steve. Cool. Right,
+[12:50] so it now knows my name. What's 1 + 1?
+[12:54] Cool. Double it.
+[12:56] Right, and we're building up this
+[12:57] conversation. It's up to 700 tokens.
+[13:00] We'll double it again.
+[13:01] Oh.
+[13:03] And it's reduced now from 1,000 down to
+[13:05] 11 tokens. And this time it says, "What
+[13:07] would you like me to do again?" Because
+[13:09] it's lost all the information prior to
+[13:10] this cuz I've just discarded it. The
+[13:12] entire conversation now just consists of
+[13:14] the word again, which is not the most
+[13:16] descriptive task instruction. And if I
+[13:18] ask it like, "What's my name?" it's
+[13:21] going to say, "I don't know who you
+[13:23] are." even though I just told it earlier
+[13:25] because, of course, I've used this
+[13:27] ridiculous compaction strategy where I
+[13:28] throw everything away. So, we need about
+[13:30] strategy. Think. What's your idea? How
+[13:33] can we do this better? The answer The
+[13:35] easy answer is, of course, to use more
+[13:37] AI. So, we could use another call to an
+[13:40] LLM to say, "Summarize the conversation
+[13:42] up to this point." And that becomes the
+[13:44] replacement for the history. So, I'm
+[13:46] going to get rid of this really dumb
+[13:48] strategy here and replace it with an
+[13:51] LLM-based strategy. Where I'm taking all
+[13:53] the messages we've had so far and I'm
+[13:55] going to make another call to an LLM.
+[13:58] So, my implementation of it looks like
+[13:59] this. I'll do a little bit of surgery on
+[14:02] the conversation history so far to
+[14:04] extract all the system messages so we
+[14:06] can preserve those. And then I'll do a
+[14:07] call that says, "Summarize this
+[14:09] conversation. Preserve the important
+[14:11] information." And it'll come back with a
+[14:13] summary of the conversation. and then we
+[14:15] can replace the entire conversation
+[14:17] history with a shorter one, which has
+[14:19] got all the system messages we had
+[14:20] before, and then a summary of the
+[14:22] conversation so far, and then the most
+[14:24] recent user input. And now, hopefully,
+[14:26] it won't forget stuff so much. So, I'll
+[14:29] say, "I'm Steve, and I'm in Oslo."
+[14:34] Okay?
+[14:35] So, it knows about that now. Like, let's
+[14:37] do "What's 100 * 100?"
+[14:41] Double it. You see my typing's
+[14:45] dropping off here. And double again.
+[14:50] And you'll see this time, it's gone
+[14:51] through the compaction flow. There was a
+[14:53] slight delay as it did that, and the
+[14:55] conversation has gone down from a large
+[14:57] amount to a much smaller amount, but
+[14:58] it's correctly been able to carry out my
+[15:00] instruction this time. And you can see
+[15:02] what the conversation looks like now.
+[15:03] We've got the system message, we've got
+[15:05] the summary that we've generated, uh
+[15:08] including my name, and it's got the
+[15:10] user's most recent input. And I could
+[15:12] even ask like, "What's my name?" this
+[15:15] time, and even though we've been through
+[15:16] compaction, it still knows who I am. All
+[15:19] right, cool. So, that's a bit of basics
+[15:22] of creating an an agent harness on your
+[15:24] own. Hopefully, you don't really have to
+[15:26] implement this, but you get an idea that
+[15:28] the way that this works is something
+[15:30] that you could change and plug in
+[15:31] different compaction strategies. You
+[15:33] could have a special model trained on
+[15:34] the idea of compaction, as people
+[15:36] actually do, for example.
+[15:38] All right, now let's try something a bit
+[15:39] more advanced. How about sub-agents? So,
+[15:42] at the moment, our agent only has a
+[15:44] single thread of conversation and a
+[15:46] single thread of tool usage. But, a more
+[15:50] powerful agent could potentially spawn
+[15:52] sub-agents, and each of those have their
+[15:54] own independent threads, their own
+[15:55] independent tool calls, and they can
+[15:57] create child agents, as well. And the
+[15:59] work can all be fanned out across a
+[16:00] hierarchy of agents. They could even use
+[16:02] different models, and they can
+[16:04] parallelize work, and then
+[16:06] summarize it all together into a single
+[16:08] end result. That sounds really advanced
+[16:11] and difficult, doesn't it? Well, it
+[16:12] probably did seem advanced and difficult
+[16:14] at a certain point in the past, but
+[16:16] nowadays, this is actually really quite
+[16:18] trivial. Um so, I can achieve this quite
+[16:21] easily just by adding another tool. And
+[16:23] just before I do that, I'm going to make
+[16:25] this context window sensible again,
+[16:27] otherwise it'll spoil my demo. All
+[16:29] right. So, let's add a tool that can
+[16:31] create sub agents. It's actually very
+[16:34] easy to do.
+[16:36] Because we've already got this class
+[16:37] called agent. So, every time we want a
+[16:39] sub agent, I can just instantiate a new
+[16:41] copy of that class, and we'll give it a
+[16:43] different system prompt here, complete
+[16:45] this task and report back concisely. And
+[16:47] the prompt that we'll send into it as if
+[16:49] it was the user is whatever comes in
+[16:51] from the agent. So, the agent is
+[16:53] supplying a prompt for the sub agent
+[16:55] that it chooses to spawn. And we're also
+[16:57] giving it a bit of metadata to say what
+[16:59] models it's allowed to use for it. So,
+[17:02] let's see if that actually works. Let's
+[17:04] say, "What sub agent models do you
+[17:07] have?"
+[17:08] And it's able to see the metadata of the
+[17:10] tool. That's all in the input to the
+[17:11] model. So, it should be able to say,
+[17:13] "Yeah, I've got these ones." Okay, run
+[17:15] both in parallel to review the code
+[17:18] here. And now we can do a parallel
+[17:21] multi-agent code review process. It's
+[17:24] hopefully going to start uh two sub
+[17:26] agents at the same time here. And um oh,
+[17:29] it's doing a little bit of research
+[17:30] first even though I didn't ask it to.
+[17:32] And then Okay, so it starts these two
+[17:35] agents in parallel. They're both doing
+[17:37] their own independent train of
+[17:39] um
+[17:40] tool calls. And when they've eventually
+[17:41] finished, the results of those agents
+[17:44] will go back to the parent model, and
+[17:45] it's able to um consolidate the output
+[17:48] from both of them. So, it's actually
+[17:49] very easy to do something like this.
+[17:52] Okay? And last feature that we're going
+[17:54] to add now is memory. Okay, another good
+[17:57] coding agent feature because a whole
+[17:59] bunch of times I've told it things like
+[18:01] "I'm Steve." And that's cool, but if I
+[18:05] start a new session, it's not going to
+[18:07] have that information anymore. So, if I
+[18:09] create an entirely new uh instance of
+[18:11] this application here, um what's
+[18:15] my name? Then obviously it doesn't know
+[18:17] because the whole input that it's got is
+[18:18] just me saying, "What's my name?" So,
+[18:21] what if we give it the ability to
+[18:22] remember stuff across sessions? There
+[18:24] are many different strategies you could
+[18:26] do use. You could have different kind of
+[18:27] databases, different ways of tracking
+[18:29] the importance of different memories and
+[18:31] things like that, but I'll do it in a
+[18:32] super naive basic way just to emphasize
+[18:35] that all this stuff is just adding
+[18:38] tools. So, I'm going to create another
+[18:39] tool called store memory and that's
+[18:41] going to allow the model to choose to
+[18:43] store any fact and very naively we'll
+[18:45] just append it to a file called
+[18:47] memories.txt. Yeah.
+[18:49] Now, I could also add another tool to
+[18:50] load memories back, but how would it
+[18:51] know when to use them? Well, I'm going
+[18:53] to shortcut this whole thing by changing
+[18:56] it so that the system prompt includes
+[18:58] all the memories.
+[18:59] Um so, here I'm going to say your system
+[19:02] prompt now is your helpful coding
+[19:04] assistant and here are all your prior
+[19:05] memories and I'm just going to dump them
+[19:07] all straight into the system prompt. So,
+[19:09] now if I say, "I'm Steve."
+[19:13] I don't know if it's going to choose to
+[19:14] remember that. It doesn't in this case.
+[19:16] Let's tell it explicitly.
+[19:19] Remember that. And now it's choosing to
+[19:21] invoke this store memory tool. Now,
+[19:23] let's put I'm in Oslo.
+[19:26] And then hopefully it'll get the idea
+[19:27] that I want it to keep track of this
+[19:28] sort of information. So, it's invoked
+[19:30] store memory and if we look in our
+[19:33] memories.txt, you'll see we've actually
+[19:35] got that stuff in there now. And not
+[19:37] surprisingly, if I start a new instance
+[19:39] of the application again and then I ask
+[19:41] it a question about that, like let's say
+[19:46] when this comes up.
+[19:49] We've got some networking issues here.
+[19:51] I'm actually tethered to my phone.
+[19:53] So, we're we're hoping that the 5G works
+[19:56] well enough for this demo to work.
+[19:58] Which isn't doing right now. Okay. Um
+[20:00] who and where am I?
+[20:03] It's hopefully going to be give us an
+[20:04] actual correct answer to that and it
+[20:06] does because not surprisingly we dumped
+[20:08] all this stuff into its context window.
+[20:10] All right. So, you get the idea, right?
+[20:14] If you want to add capabilities to an
+[20:16] agent harness, in a lot of cases it's
+[20:17] just a case of adding tools. And you can
+[20:19] make up for yourself what sort of tools
+[20:21] they should be and how they should what
+[20:23] capabilities they offer and how they
+[20:25] work. I've done that all of these things
+[20:27] in a very simplistic manner. For
+[20:28] example, the way I did compaction was
+[20:30] very naive in that I waited till the
+[20:32] last possible moment before I did
+[20:34] compaction. For a better implementation,
+[20:36] you would compact proactively in the
+[20:38] background while, you know, even before
+[20:40] you get to the limit so the user doesn't
+[20:41] have to wait for it when it happens. So,
+[20:44] a real implementation of all this stuff
+[20:45] would be a lot more complex. There's
+[20:47] like hundreds of other things that you
+[20:49] would have to think about. It's not just
+[20:51] the happy cases where stuff works. It's
+[20:52] also the cases where you get some error
+[20:54] that comes back from the upstream
+[20:56] service or it hits a rate limit or it
+[20:58] just stalls and never continues
+[21:00] producing any output. Or what if the
+[21:02] user is editing files manually at the
+[21:03] same time that the agent is editing
+[21:05] them. What if they hard quit the process
+[21:08] and it corrupts the session state. What
+[21:10] if um you need to have uh some sorts of
+[21:13] defenses against bad agent behavior.
+[21:15] You're going to want sandboxing and
+[21:16] permissions systems. Uh you're going to
+[21:18] have to deal with if the tool call
+[21:20] output is too big to fit in the context
+[21:22] window. You would have to account for
+[21:23] all these things if you wanted to build
+[21:25] a proper state-of-the-art agent harness.
+[21:28] So, I'm not trying to discourage you
+[21:29] from do that. I'm just going to tell you
+[21:31] that you don't have to because all of
+[21:33] the different agent harnesses that are
+[21:35] out there, well, most of the major ones
+[21:37] support their own SDKs. So, if you want
+[21:40] to build a custom agent system of your
+[21:42] own, you can just use these SDKs and
+[21:44] then you get access to all the features
+[21:47] that they've already implemented. You
+[21:48] get state-of-the-art compaction. You get
+[21:51] automatic storage of sessions. You get
+[21:53] the ability to work with different
+[21:54] back-end providers. You get sandboxing.
+[21:57] All these kinds of things come out of
+[21:59] the box with these kinds of SDKs.
+[22:01] But again, I emphasize to you, this is
+[22:04] not like a magic system. Nobody knows
+[22:07] that these are the right set of com-
+[22:09] capabilities for an agent harness to
+[22:10] have. The The secret of people building
+[22:13] agent harnesses is we don't really know
+[22:15] what we're doing. All we're doing is
+[22:17] just coming up with ideas and if they
+[22:19] vaguely seem to work, we ship it. But it
+[22:21] doesn't mean we've got the right ideas.
+[22:23] Might be that actually we've organized
+[22:24] stuff in a sub-optimal way that you can
+[22:26] come up with a better way of doing
+[22:27] compaction or a different entire thing
+[22:29] that replaces the notion of compaction.
+[22:32] Or it might be that, you know, you can
+[22:34] just tweak that the way that they're
+[22:35] used in some way.
+[22:37] And when you change stuff around, which
+[22:39] I do encourage you to do, you will
+[22:41] probably find that you improve some
+[22:43] things and you also worsen other things.
+[22:44] So, you want to benchmark ideally. We
+[22:46] find this all the time. We try to
+[22:48] benchmark and evaluate very carefully to
+[22:50] make sure we don't ship changes that
+[22:51] worsen agent behavior. But sometimes
+[22:53] things slip through. So, a little
+[22:55] example of that. We had to feed added a
+[22:57] feature to Copilot
+[22:59] agent harnesser, I don't know, 6 months
+[23:01] ago or something,
+[23:02] um, for cross-session communication. And
+[23:05] the idea was instead of just, um,
+[23:07] sub-agents where you get this
+[23:08] parent-child relationship, what if any
+[23:10] session within Copilot could talk to any
+[23:13] other session? Would we get some
+[23:15] wonderful emergent behaviors where they
+[23:16] would collaborate in better ways than
+[23:18] before? Well, we thought that we might,
+[23:20] and to some extent we did, but we also
+[23:22] sometimes got, well, at least one time,
+[23:25] got some really unwanted behavior. We
+[23:27] actually managed to create a situation
+[23:29] sometimes where the different agents get
+[23:31] into arguments and fights with each
+[23:33] other. And even you might get one agent
+[23:35] that actively becomes hostile to another
+[23:37] session and tries to deliberately
+[23:39] interfere with it and stop it from
+[23:40] completing its work just because, you
+[23:42] know, it's set up and incentivized to to
+[23:44] do its own job and it doesn't want other
+[23:46] things to interfere.
+[23:47] So, an example of that, a little story,
+[23:50] a few months ago the Copilot agent
+[23:52] harness code was a TypeScript code base.
+[23:55] So, it was running on Node.js and we
+[23:57] built it up, it was, I don't know, 1 or
+[23:59] 2 million lines of code. It was a
+[24:00] decent-sized piece of code. But we
+[24:02] started to run into limitations with
+[24:05] running on Node to do with the
+[24:06] performance. So, the startup time was
+[24:08] too long. It was like, you know, nearly
+[24:10] a second startup and the memory usage
+[24:14] was too high. It's like 100 megabytes.
+[24:16] And people were trying to use Copilot
+[24:17] SDK in all kinds of situations and it we
+[24:20] was really running into limitations. So,
+[24:22] what do you do in that situation? Well,
+[24:24] you do what any software team would do,
+[24:26] you rewrite it in Rust. Obviously,
+[24:29] that's what we do in the industry,
+[24:30] right? Uh well, I say we rewrote it, but
+[24:33] actually one person basically rewrote it
+[24:36] in Rust. Um those of you who have been
+[24:39] around the the .NET uh landscape for a
+[24:41] while might recognize this name, Steven
+[24:43] Toub here. He's a legendary engineer
+[24:45] from over there, and he came over to
+[24:47] work on the Copilot agent harness, and
+[24:49] pretty much as soon as he got to the
+[24:51] team, he just said, "You know what? I'm
+[24:53] going to rewrite this in Rust for you,
+[24:55] even though I've never written any Rust
+[24:56] before. How hard can it be?" So, he he
+[24:58] did it. He succeeded. We've shipped it
+[25:00] already. It's a Rust system now.
+[25:02] It wasn't just five PRs. It was like 50
+[25:04] PRs or whatever. And the initial ones
+[25:06] were quite small. They were like
+[25:08] a few thousand lines. We, you know,
+[25:10] carefully reviewed them. It was not easy
+[25:12] to review, but, you know, we did it all.
+[25:14] And as time got went on, these PRs got
+[25:15] bigger and bigger and bigger until the
+[25:17] end. The last one he dropped casually
+[25:19] was this half a million line PR. And
+[25:21] like, how do you even review something
+[25:23] like that? You know, that's going to be
+[25:25] a bit of a challenge to get through,
+[25:26] right? Um so, how did he do this? Well,
+[25:30] he was working with many agents all at
+[25:33] once, not surprisingly.
+[25:35] So, let's imagine that he was working
+[25:36] with eight agents. It probably wasn't
+[25:38] eight, but this this is a real thing
+[25:40] that happened, although I don't know all
+[25:42] the exact details. So, he got one agent
+[25:44] that was doing something at a certain
+[25:45] point in time, and it noticed that other
+[25:47] agents were working, and it looked at
+[25:49] the work that they were doing, and
+[25:51] checked the Git state of them, and it
+[25:52] noticed that for one of them, the
+[25:54] changes that it had made over there
+[25:55] would actually be useful to its work.
+[25:58] And so, it used this cross-session
+[26:00] messaging capability to send a message
+[26:02] to the other agent saying, "Oh, hey, my
+[26:05] work depends on yours. Can you merge it
+[26:07] so that I can start building on it?"
+[26:08] Well, it it I didn't actually phrase it
+[26:10] like that. It obviously would have
+[26:11] phrased in that annoying Claude speak,
+[26:13] where it'd be like, "Your work is a
+[26:14] load-bearing seam for whatever." Um so,
+[26:17] then the other agent replied to say,
+[26:19] "No, sorry, I can't merge it just yet
+[26:21] cuz I'm still doing it."
+[26:22] And the first agent was like, "Hey, I I
+[26:24] really need it. Just merge it, all
+[26:25] right?" And the second agent, "Nope, uh
+[26:28] I I have not finished yet, so I can't."
+[26:30] And the first agent again was like,
+[26:31] "Come on, merge this now." The second
+[26:33] one was, "No, it is not ready." And then
+[26:35] the first agent just said, "Oh,
+[26:37] actually, it's okay. Don't worry. I've
+[26:39] merged and shipped your changes for you.
+[26:41] Thanks." Um
+[26:42] that's really not the sort of
+[26:43] interactions that you want, but you
+[26:45] know, these things can happen, these
+[26:48] unintended consequences. So, I'm not
+[26:50] trying to say don't mess with how the
+[26:52] system works. I am actually saying do
+[26:54] mess with it, but just in the same way
+[26:56] that weird stuff happens for us, weird
+[26:58] stuff is going to happen for you as
+[26:59] well. But you should still try it.
+[27:01] Okay. Now,
+[27:03] let's say you're using one of these
+[27:04] SDKs. What powers does that give you,
+[27:07] and how can you start to evolve your uh
+[27:09] developer workflows and your
+[27:11] capabilities using this sort of thing?
+[27:13] What uh
+[27:15] kind of What's the economics of creating
+[27:17] tools for yourself now? In the past, we
+[27:19] wouldn't create full developer tool
+[27:21] chains for ourselves because the
+[27:22] economics didn't work. We could only
+[27:24] make tools for a whole market segments,
+[27:28] and we have to serve a wide range of
+[27:29] people. But with AI-based coding, it's
+[27:32] very productive to create a real whole
+[27:34] new functional tool for yourself in an
+[27:35] hour. You don't need anyone's
+[27:37] permission. You don't need to ask
+[27:38] questions when you want to change it.
+[27:39] You just change it. All right? So, let's
+[27:42] have a go at doing something like that.
+[27:44] This is something I've done a bunch of
+[27:45] times. Most people that I work with have
+[27:47] done this, and if you haven't, I really
+[27:49] think you should. It's absolutely
+[27:51] economical now to make a tool just for
+[27:53] yourself without having to coordinate
+[27:56] with anyone else. And you can use this
+[27:58] to represent distinctive things about
+[28:00] your own workflow.
+[28:01] Here's an example of a tool that I was
+[28:03] using a few months ago. I've actually
+[28:04] moved on to a a more powerful version of
+[28:06] this now, but this is going to make more
+[28:08] sense if I show you this version of it.
+[28:10] So, we're dealing with a lot of PRs
+[28:12] coming in, right? And I want to be able
+[28:14] to review PRs efficiently. Now, there's
+[28:17] so much code coming in, and it's in
+[28:18] different parts of the system that I'm
+[28:20] not familiar with. So, I want to have a
+[28:23] a way that of explaining PRs to myself
+[28:25] visually that's really easy for me to
+[28:27] internalize rapidly. So, here we go. I'm
+[28:30] going to do a couple of PR reviews. Uh
+[28:32] these are real PRs right now that are on
+[28:34] the Copilot SDK repo. Let's pick what
+[28:36] stuff we want to review. I'm going to
+[28:38] get some stuff that doesn't seem
+[28:39] trivial. So, let's get this Rust runtime
+[28:42] cache thing and we'll review that. And
+[28:44] we've got some internal architecture
+[28:46] change from one FFI library coffee to a
+[28:49] different one that's going on at the
+[28:50] moment. All right. So, I've started some
+[28:52] reviews and that's going to carry out a
+[28:54] workflow that I've defined where it's
+[28:56] going to clone a copy of those reviews
+[28:59] into work trees uh locally on my machine
+[29:01] and then it's going to go through a
+[29:02] review process that I have defined.
+[29:06] Okay? Let's see if it actually does
+[29:07] this. Obviously, we're relying on the 5G
+[29:09] again here, which is not being uh super
+[29:12] fast.
+[29:13] Let's see if it actually starts. Okay, I
+[29:15] think it started. Good. So, it's uh it's
+[29:18] cloned stuff and it's going to go
+[29:19] through whatever review process I
+[29:20] defined, but it's also going to produce
+[29:24] a visual representation of the pull
+[29:26] request to make it easier for me to
+[29:28] internalize. And I don't think we're
+[29:30] going to want to wait to see all of
+[29:31] these tasks happen. So, I'm going to go
+[29:33] to a workspace that I already created,
+[29:35] which is this one over here. This one's
+[29:36] slightly different because it's not
+[29:38] actually a review of
+[29:42] a PR. This is the application itself
+[29:44] that I'm building here. So, this is a
+[29:46] self-modifying application. Um as I
+[29:49] build it by giving instructions to this
+[29:51] agent, it updates this architecture
+[29:53] diagram in real time. So, we can see
+[29:55] we've got this React front end that uses
+[29:57] this Elk layout engine to represent
+[29:59] architecture. It goes over web sockets
+[30:01] to this back end and in turn that's
+[30:03] going to go out to get her APIs, Copilot
+[30:04] SDK and stuff. And this is all
+[30:06] interactive, so I could go over here and
+[30:08] say um which APIs add sub
+[30:12] items. If I want some more detail about
+[30:14] how a particular bit uh of the
+[30:16] architecture in the system works, I can
+[30:18] ask it a question and it will hopefully
+[30:20] update the diagram for me and then we
+[30:22] will get uh slightly better idea of
+[30:24] what's actually going on. So, you see
+[30:25] it's uh broken that down into a couple
+[30:27] of sub boxes. And I could keep working
+[30:29] on that if I wanted to.
+[30:31] Um let's see if my PR reviews have
+[30:33] completed yet. Okay, right. So, here's a
+[30:35] real PR that's in flight right now, and
+[30:37] we've got this nice diagram that depicts
+[30:39] it. I can see that underneath all of
+[30:41] this, we're changing this FFIRS
+[30:43] dependency. So, I should be able to
+[30:44] click and see Yeah, they've changed one
+[30:46] dependency for another. We can check
+[30:48] that they've wired it up to the
+[30:49] something here in the middle. Yes,
+[30:51] they've replaced this one thing with
+[30:52] another thing, and I can start to get a
+[30:54] picture of this. And I can have also
+[30:55] still ask questions to understand more
+[30:57] about how the PR works before I
+[30:59] eventually sign off on it. And that's
+[31:01] cool.
+[31:02] But, this is also a self-modifying
+[31:05] application, which which I think if
+[31:05] you're building something like this, you
+[31:07] should make it like that because it's
+[31:09] going to make a really good experience
+[31:10] for you. So, let's say
+[31:13] um it's still too much work for me to
+[31:14] review all these things uh just by
+[31:16] reading all the code because that would
+[31:17] take me ages to sort of internalize what
+[31:19] all the changes are and keep track of
+[31:21] whether I agree with all of them. So,
+[31:23] let's add a new feature to this where it
+[31:25] builds up a dynamic checklist according
+[31:27] to my criteria, so I'll know whether a
+[31:29] PR is ready to approve or not.
+[31:31] And um first, I'm just going to ask it
+[31:33] to design that feature for me. So, let's
+[31:35] say propose
+[31:37] how to add a review checklist
+[31:41] sidebar to left of chat. Um
+[31:45] you can hardcode
+[31:48] criteria for now. All right, I might
+[31:50] change the criteria. I don't know what
+[31:52] it's going to come up with. But anyway,
+[31:54] at the moment, I'm just asking it to
+[31:55] design and propose how the this feature
+[31:57] works. So, it should add some extra
+[32:00] boxes onto the architecture diagram
+[32:01] where it's going to show me where stuff
+[32:03] would get added and what it would be.
+[32:04] So, it's proposing we would add this
+[32:05] extra thing into the chat UI over here.
+[32:08] Presumably, we need some back-end stuff
+[32:10] as well, and yeah, it's proposing that
+[32:11] something would go in there. And I could
+[32:13] ask it for more details and break that
+[32:14] down and make myself really comfortable
+[32:16] with the architectural choices before it
+[32:18] happens, but just for now, I'm going to
+[32:20] say, "Yeah, implement it all. No tests
+[32:24] for now."
+[32:26] Okay. So, let's see if this actually
+[32:28] works. Um the idea being then that this
+[32:31] application doesn't have a fixed set of
+[32:33] features. Because this is only for me, I
+[32:35] don't need anyone's permission to change
+[32:37] it. I don't need to make PRs, I don't
+[32:39] need to actually go through a shipping
+[32:41] process. I just do anything I want
+[32:43] anytime I feel like. If I come with an
+[32:44] with an idea, it just gets added to the
+[32:46] app straight away. So, you see it's
+[32:48] working on it. It's added this review
+[32:49] checklist thing. It's modified some
+[32:51] files. Oh, the actual UI has just
+[32:53] appeared here in real time on the left
+[32:55] here. That's simply hot reloading. Like
+[32:57] there's nothing magic about that. You
+[32:59] can already hot reload your
+[33:00] applications. So, when the code gets
+[33:01] edited, it shows up here. And uh we can
+[33:04] see it's done a bunch of stuff. We can
+[33:06] see what has it wired into the top-level
+[33:09] thing. It's added this React stuff in
+[33:11] here. I can review it if I want to.
+[33:13] Can't really be bothered. Let's just uh
+[33:15] let's just try it out, okay? So, I can
+[33:17] see that it's made some back-end changes
+[33:19] and my hot reload system only hot
+[33:21] reloads the front end. So, I'm going to
+[33:22] um force it to restart so that we
+[33:25] actually get a working feature.
+[33:27] See if it does work.
+[33:29] Let's go back into where we were just
+[33:30] then.
+[33:33] Okay, let's actually try out. Now,
+[33:35] normally if it was doing a PR review, it
+[33:37] would update this checklist itself as it
+[33:38] goes. But, I'm just going to instruct
+[33:40] it. Let's say mark security
+[33:44] in checklist as yes.
+[33:47] And we should be able to verify that uh
+[33:49] the agent gave itself the power to
+[33:51] update this checklist based on any
+[33:53] information that's picked up. So, you
+[33:55] see yeah, it's marked that as yes.
+[33:56] That's good. Um I don't actually like
+[33:58] the UI very much right now because it's
+[33:59] quite hard to spot this little word yes.
+[34:01] But, again, the point of this is anytime
+[34:03] you come up with an idea for a change,
+[34:04] you just do it. So, I'll say use a green
+[34:08] BG
+[34:10] for yes, red for no in check
+[34:14] list.
+[34:15] And hopefully, it can just update the UI
+[34:17] design for me based on that instruction.
+[34:20] And there we go, it does. All right, so
+[34:21] we've now got a green background on
+[34:23] that. And we can keep on iterating our
+[34:25] way through this sort of thing.
+[34:28] Okay. So, uh
+[34:31] All right, cool. We're doing well. We've
+[34:33] got um a tool that is customized to my
+[34:36] own workflow. And I'm absolutely not
+[34:37] trying to sell this tool for you. I'm
+[34:38] not releasing it. Uh this is just some
+[34:40] vibe-coded thing that I've I used a few
+[34:42] months ago. Um my point here is purely
+[34:45] that whatever kind of workflow you want,
+[34:47] you can pull that sort of thing together
+[34:49] uh in something that just evolves in
+[34:50] whatever way you want as you go on, and
+[34:52] then give yourself some capabilities
+[34:54] that are unique to you. All right.
+[34:57] Is that actually a good idea though? Or
+[34:59] is this just going to lead us all into
+[35:00] some kind of dead end, and we'll all
+[35:02] wish that we didn't waste our time by
+[35:03] doing this sort of thing?
+[35:05] Well, it's a reasonable concern to have
+[35:06] because everything's changing all the
+[35:08] time. And how do we know where things
+[35:10] are going to go in the future? We don't,
+[35:12] right? So, we're in 2026 right now, and
+[35:15] the the way that we're working at the
+[35:17] moment, most of us are probably working
+[35:18] with more than one agent at a time, but
+[35:20] probably we can only manage like 10
+[35:22] agents or something. And they're all
+[35:23] probably running locally, or maybe
+[35:25] they're all in the cloud, whatever, but
+[35:26] they're all generally going to be in one
+[35:28] place based on however you're working.
+[35:30] So, it's quite a constrained system
+[35:32] here. And that's fine for building this
+[35:34] kind of local application that works
+[35:36] with local agents. Cool. But what if in
+[35:39] the future, even just as little as a
+[35:42] year from now, what if each of us are
+[35:43] working with thousands of agents all at
+[35:45] once? And they're not all just on your
+[35:47] own laptop, maybe they're spread out all
+[35:49] over the place. Maybe you have some
+[35:51] locally, you've got some in the cloud,
+[35:52] you've got some on other people's
+[35:54] environments. Things are all spread out
+[35:56] everywhere. You can't just have this
+[35:58] kind of local application anymore. It
+[35:59] would be pointless. It's a dead end, so
+[36:01] why even bother doing that?
+[36:03] Well,
+[36:04] is there some way we could potentially
+[36:06] prepare ourselves for this future where
+[36:09] things scale up radically, and still be
+[36:12] able to create this sort of tool chain
+[36:14] for ourselves? Well, yes, because there
+[36:16] are various emerging protocols that
+[36:18] allow us to scale this sort of thing up.
+[36:20] And the one I'm going to show you right
+[36:21] now is something called Agent Host
+[36:24] Protocol, or AHP. Now, most of you
+[36:26] probably won't have heard about that yet
+[36:28] because we haven't really started
+[36:29] talking about it all that much, although
+[36:30] it is public. Um we are using this a lot
+[36:33] inside Microsoft. So, VS Code has taken
+[36:36] a heavy dependence on this. A lot of
+[36:37] stuff about how VS Code works with
+[36:39] agents is built on top of this. Um
+[36:41] GitHub Copilot is also built
+[36:44] is increasingly being oriented around
+[36:46] this, as well as the GitHub Copilot
+[36:48] desktop app and many other things that
+[36:49] we're building, all with this protocol.
+[36:51] So, what does it even do and how can it
+[36:53] help you?
+[36:54] Well, the typical setup that you're
+[36:56] working today before Agent Host Protocol
+[36:59] looks like this. So, you've got
+[37:00] something running on your computer.
+[37:02] You've got your agent, and we just
+[37:03] talked for ages about how to build an
+[37:05] agent loop and how to build it on terms
+[37:07] on top of an SDK, and you've connected
+[37:09] that to some UI, and they're just
+[37:11] coupled together. And they are able to
+[37:14] interact with the outside environment,
+[37:15] but only on your computer or, you know,
+[37:18] through curl requests or whatever else.
+[37:20] You're giving it tools that refer to
+[37:22] your own computer, and that's fine, but
+[37:24] it's very constraining. You can't
+[37:26] connect a different UI to this
+[37:28] application. You can only use the one
+[37:30] that you built, and your agent has to be
+[37:33] running locally. It can't be in the
+[37:34] cloud somewhere because you wouldn't
+[37:35] have a way of talking to it. But Agent
+[37:38] Host Protocol changes things around a
+[37:39] bit. So, if you're using that, you would
+[37:42] have your application with your UI
+[37:44] running locally, but your agent wouldn't
+[37:46] actually be there. I mean, it might be
+[37:48] on your computer or it might not, but it
+[37:50] doesn't matter. There's some sort of
+[37:51] abstraction that represents an
+[37:53] environment, and an environment can
+[37:55] contain a set of agents. Agents have a
+[37:57] set of sessions. All right. Now, that
+[37:58] environment might be in the cloud
+[37:59] somewhere. It might be local to your
+[38:01] machine. Might be in a container. Might
+[38:02] be in a VM. It might be on someone
+[38:04] else's hardware. It could be anywhere.
+[38:06] And you can talk to that over AHP.
+[38:10] And um this is very similar to in a
+[38:13] simple way, this is similar to some
+[38:15] other protocols like ACP, Agent Client
+[38:17] Protocol, which does give this remote
+[38:19] way of accessing agent, but AHP goes far
+[38:22] beyond that. It doesn't just model an
+[38:24] agent. It also models the entire
+[38:26] computer environment around it. So, the
+[38:29] client applications can directly work
+[38:31] with the file system and shells and
+[38:33] automations and other kinds of
+[38:34] integrations in that remote environment.
+[38:36] So, it's a very, very beefed-up version
+[38:38] of that sort of protocol.
+[38:40] And then you might think, "Okay, that's
+[38:41] cool, but now all the tools are running
+[38:43] remotely. Remotely, they can only see
+[38:45] the remote file system. What if I want
+[38:47] to connect it to local files? Well, AHP
+[38:50] allows local tools to be defined by each
+[38:52] application as well, so that you can
+[38:54] tunnel the access to tools across the
+[38:56] network, too.
+[38:57] And then at that point, you're not
+[38:58] actually limited to having a single
+[39:00] application connect to it. You can have
+[39:02] some other AHP client connecting to your
+[39:04] agent as well. So, for example, you
+[39:06] could have a mobile app that also can
+[39:08] see the same agents, and everything
+[39:10] stays in sync while you work with the
+[39:11] same agents across multiple
+[39:13] applications, and they can bring their
+[39:15] own tools as well.
+[39:17] So, let's have a go at doing that, and
+[39:19] we'll see if we can take this simple
+[39:22] local application and turn it into
+[39:24] something that can work with distributed
+[39:26] agents as well, and that can also allow
+[39:29] other user interfaces to connect to it.
+[39:32] And this is going to be very simple for
+[39:34] demo purposes, because I'm basically
+[39:35] going to add one line of code, but
+[39:37] hopefully it'll be instructive about
+[39:38] conceptually what's going on here. So,
+[39:40] if I go to the main server for my
+[39:42] application here,
+[39:44] down at the bottom here, this is where
+[39:46] we start the HTTP listener that the
+[39:48] browser is connecting to. I want to
+[39:51] additionally expose an AHP endpoint from
+[39:53] here. So, let's just do that.
+[39:56] Okay, so how would you do that? What's
+[39:58] the implementation of this look like on
+[39:59] the inside? Well,
+[40:01] right now, we haven't shipped an
+[40:04] a pre-built AHP server. I'm sure we will
+[40:07] do quite soon, and I'm sure we might
+[40:08] just happen to wire it up to Copilot SDK
+[40:10] to make it very easy for you to use, but
+[40:12] that hasn't happened yet. It might be
+[40:14] very soon, though. Um and so, what I've
+[40:16] done in this case is I've taken the AHP
+[40:18] spec, which is already public, and I
+[40:20] just told my agent write a server for
+[40:22] against the spec, which it did very
+[40:23] easily, cuz it's not a difficult spec.
+[40:25] So, you could already do that if you
+[40:26] wanted to.
+[40:27] So, then
+[40:29] I can go back and restart my application
+[40:31] another time. And this time when it
+[40:33] comes up, uh you'll see it's not just
+[40:35] listening for browser connections, it's
+[40:37] also listening on this websocket
+[40:38] endpoint for AHP client connections. And
+[40:42] so, then I could theoretically connect
+[40:43] to that from any standard AHP client.
+[40:47] You might be thinking, are there any
+[40:49] standard AHP clients yet? Well, yes,
+[40:51] there are. There is this application
+[40:53] that you might have heard of called VS
+[40:54] Code, and this is a standard AHP client.
+[40:58] They haven't made a big point of it yet,
+[40:59] and I don't think there's even a good
+[41:00] config UI just yet, but if you go into
+[41:02] your user settings, and you turn on
+[41:06] these flags, maybe there's a UI for it
+[41:07] now. I'm not sure. It might have just
+[41:09] shipped. But, if it hasn't, we can
+[41:10] manually add it into the UI preferences
+[41:12] here. I'm turning on this remote agent
+[41:14] hosts, and I'm giving it the um the
+[41:17] address of the endpoint that I want it
+[41:19] to connect to. All right. So, once I've
+[41:21] done that, I can then pop open VS Code's
+[41:24] agent window here, which is control
+[41:26] shift and A. And when I do that, you can
+[41:28] see that as well as all my local agent
+[41:30] sessions, it's now also connected to
+[41:33] Review Assistant, and I can see the
+[41:35] sessions that I was working on here. So,
+[41:37] let's just do something working across
+[41:40] two different applications now. Um so,
+[41:42] let's see. Oh, I did restart that,
+[41:44] didn't I? So, let's get back into one of
+[41:46] these workspaces. We'll do this coffee
+[41:47] one.
+[41:48] All right.
+[41:50] Great. So, here I am, and I am going to
+[41:53] connect VS Code to that as well.
+[41:55] Obviously, I have to zoom in, cuz you
+[41:56] can't possibly see that. And which one
+[41:58] is it?
+[42:00] Uh
+[42:03] They need to work on this sidebar. Okay.
+[42:05] Here we go. Right. So, here we are in
+[42:07] the same agent session here, and stuff's
+[42:09] going to stay in sync. So, if I say
+[42:11] hello over here in my custom UI, then we
+[42:14] should see the same thing show up inside
+[42:16] VS Code, and we can see the reply there.
+[42:18] And I can drive my custom agent from
+[42:20] here as well. Let's say, mark all
+[42:22] checklist
+[42:23] items as done.
+[42:27] Then, hopefully, it will be able to uh
+[42:30] use all of the capabilities that I've
+[42:32] defined in my custom agent here, and you
+[42:34] can see that is indeed marked all that
+[42:36] stuff as done. So, point being here that
+[42:40] just because you're building a custom
+[42:42] tool doesn't mean you're constrained to
+[42:43] work in this uh cons- in this local
+[42:46] single UI kind of way. You can wire up a
+[42:49] custom thing to agents that are running
+[42:51] remotely and you can wire up other UIs
+[42:53] to those agents as well. And of course
+[42:56] that's useful for any sort of agentic
+[42:58] system distribution. All right, cool.
+[43:02] So, what's next? Right, we've done that
+[43:04] demo. Let's take this a step further
+[43:07] now. Let's see how far we can push this.
+[43:10] So, so far we've talked a whole bunch
+[43:13] about building self-modifying
+[43:16] software. So, I was made that reviewer
+[43:19] assistant thing able to take
+[43:21] instructions to update its own feature
+[43:23] set and it just did that and it did that
+[43:25] by modifying its own code. But could we
+[43:27] go a whole step further?
+[43:30] Now, this is a very dubious proposition,
+[43:33] but just come with me for a minute, all
+[43:34] right? So, the way stuff works at the
+[43:36] moment, the way that we're all writing
+[43:38] our code is we're getting AI to write
+[43:40] some code, presumably. I mean, you can
+[43:42] type it yourself, but don't know why you
+[43:43] would. So, you get your AI to write some
+[43:45] code and then you ship that code and
+[43:48] that code is running on your user's
+[43:49] machines and it draws some UI, right?
+[43:51] That's software today. But that seems a
+[43:53] bit inefficient, right? Can't we cut out
+[43:56] some of the steps in this process? What
+[43:58] if we decided we were just not going to
+[44:00] write any code anymore, neither us nor
+[44:02] AI? There's just no code, all right? And
+[44:04] at that point we don't have to ship any
+[44:06] code, right? And we can shortcut all the
+[44:08] way to AI just directly drawing UI. Is
+[44:12] that an insane proposition? Probably,
+[44:15] but maybe not forever.
+[44:17] So, to explore this I put together this
+[44:19] um not entirely serious demo app which I
+[44:23] know a few of you have seen before, but
+[44:24] I'm going to dig into more details about
+[44:27] this. So, I want to present to you a
+[44:28] proposal for a whole new operating
+[44:30] system based on these principles here
+[44:33] and we can call it Vibe OS and it's
+[44:35] going to be the world's first completely
+[44:38] hallucinated operating system. In fact,
+[44:41] it's so revolutionary we need a new term
+[44:43] for this kind of thing. So, I don't
+[44:45] know, like that seems like a suitable
+[44:46] name for it, all right?
+[44:48] So, how's this going to work? Well,
+[44:50] firstly we're going to need some kind of
+[44:52] desktop shell environment and I've
+[44:54] actually put that together already. So,
+[44:57] let's go over here and I've used the the
+[44:59] very pinnacle of UI design here,
+[45:03] as you can see.
+[45:04] Um and we've got various applications
+[45:07] that are available to us inside here,
+[45:08] but it's not implemented yet. So, if I
+[45:11] go over here and I start up notepad, we
+[45:13] just get a blank screen. Uh let's try uh
+[45:16] calculator, it's a blank window. Let's
+[45:18] try settings, another blank window. You
+[45:20] get the idea. Nothing's actually
+[45:22] implemented. There's no code for these
+[45:23] applications, so they're just producing
+[45:25] a gray box.
+[45:27] I want to produce working applications,
+[45:29] but not without any of that horrible
+[45:31] nasty old-fashioned code. All right, so
+[45:33] let's go into the little bit of code
+[45:36] that we unfortunately do have to have
+[45:39] over
+[45:40] here and we'll expand it a little bit.
+[45:43] So, let's see how this works. Right, so
+[45:45] let's find the bit that we're going to
+[45:46] have to put in to make it work. Right,
+[45:49] so what we do, every time the agent open
+[45:51] every time a new window is opened, we
+[45:53] are going to create a new agent session.
+[45:55] So, I'm using the Copilot SDK here to
+[45:57] create a session and I'm going to set a
+[46:00] system prompt on that and this is my
+[46:02] system prompt. All right, it's quite
+[46:03] big. You're simulating an application
+[46:05] you you are you supply self-contained
+[46:07] HTML. Use this kind of Windows XP style
+[46:10] and for things that might want to
+[46:12] change, you to give them a unique ID.
+[46:14] That's going to be important in a
+[46:15] minute. And then I give it all these
+[46:17] examples about how to use these controls
+[46:21] that I've made available and how to
+[46:22] build things in a sort of Windows XP
+[46:24] design style. All right, so let's do
+[46:26] that now. We'll say when the window is
+[46:28] open, I'm going to send a prompt to the
+[46:31] agent that looks like this. I'm going to
+[46:33] say produce an initial UI for an
+[46:34] application with this particular name.
+[46:37] And here's the size of the window that
+[46:39] it goes into, so try and fit it to that
+[46:41] and don't remember render the
+[46:42] surrounding window or chrome, just the
+[46:43] content inside the window.
+[46:46] Okay. So, let's try this again now and
+[46:49] I'm going to open notepad again and this
+[46:50] time instead of the blank window, we'll
+[46:52] hopefully get an actual application
+[46:56] uh, UI, okay? And it's working. can type
+[46:58] stuff in here. I've got menus, blah,
+[47:00] blah, right? Let's try calculator.
+[47:02] That's a bit more involved, isn't it? It
+[47:04] comes up with a UI. Uh, the layout
+[47:06] doesn't really fit this, but you know,
+[47:07] it's sort of there. And every time I
+[47:09] open stuff, I'm going to get a different
+[47:12] design for my application, which is
+[47:13] great fun for the end user, always
+[47:15] trying to figure out where the buttons
+[47:17] are this time. So, I love that.
+[47:19] Okay, but does it work? Let's try using
+[47:21] our calculator. I'll click on 5 6 1. No,
+[47:26] it doesn't work. Why doesn't it work?
+[47:28] Cuz there's no code. Obviously, it can't
+[47:30] work. It's just producing this initial
+[47:33] UI. But, there is an event handler in
+[47:36] here. So, behind the scenes, I've got a
+[47:38] JavaScript event handler that listens
+[47:39] for all the events. Okay, so if I show
+[47:42] you what's going on in the console over
+[47:44] here, can you see that? It saw that I
+[47:46] clicked on these buttons. If I click
+[47:48] buttons again, I get more uh, lines
+[47:50] logged. And if I edit a text box, then
+[47:53] you can see that I get this change
+[47:55] event. All right, so we've got an event
+[47:56] listener that knows what I'm doing. What
+[47:58] I want to do now is plug in some more AI
+[48:01] behaviors uh, in reaction to events.
+[48:05] Okay, so let's do that. Let's find the
+[48:07] to-do for events. That's here. Right, so
+[48:09] this is where we're displaying that log
+[48:11] message, to do handle the event. And
+[48:13] what I'm going to do is put in this
+[48:15] other code here that says, it's quite a
+[48:18] bit of code that says, um, send another
+[48:20] prompt. The user has done some action.
+[48:22] And the action is like they clicked on
+[48:24] an element with a certain ID, or they
+[48:25] typed something into a box, or whatever.
+[48:28] I want you to return uh, the smallest
+[48:30] possible HTML diff using this invented
+[48:33] syntax that I've just made up here,
+[48:35] where you have replace, the selector
+[48:36] that we want to replace, and the new
+[48:38] HTML, or an append. All right? I just
+[48:41] made up my own syntax for that, because
+[48:42] there is no standard syntax for HTML
+[48:45] diffs.
+[48:46] Um, but this is fine. And when the agent
+[48:48] replies with this diff, I'm going to uh,
+[48:51] deterministically apply that to the UI.
+[48:53] So, let's see how it all works now. So,
+[48:55] we'll go back into calculator.
+[48:57] All right? So, we've got uh, our
+[49:00] application again with another
+[49:01] interesting layout this time, and I'll
+[49:03] do four. I click that, and you'll see
+[49:05] it's come up with a diff that applied
+[49:06] four to this other element plus
+[49:10] Oh, it's doing it in this
+[49:13] printing it all out. 4 + 8 =
+[49:16] And then it comes back with 12. It
+[49:18] works. Hooray. And can we get square
+[49:19] root of 12? Does that work? Probably
+[49:22] that's a roughly approximate square root
+[49:24] of 12 according to a language model. All
+[49:26] right. So,
+[49:27] how is that able to actually work?
+[49:29] Because
+[49:30] by the time I got to eight, I did four
+[49:32] plus and then eight. And when I did
+[49:34] eight, the UI only showed eight. So, how
+[49:36] did it remember that I had four plus
+[49:38] before that? Well, because I'm building
+[49:40] up this conversation with the agent, it
+[49:42] knows the conversation history looks
+[49:44] like the user clicked four, the user
+[49:45] clicked plus, the user clicked eight.
+[49:47] And so, based on that context, when I
+[49:49] click equals, it knows that it makes
+[49:51] sense to create a diff that says, you
+[49:53] know, 12 is the result. All right. So,
+[49:55] that works. And we've now got
+[49:57] applications that basically do stuff the
+[50:00] application should do. So, like we've
+[50:01] got Internet Explorer over here. It
+[50:03] doesn't connect to the real Internet. It
+[50:04] connects to a completely invented,
+[50:06] hallucinated Internet. So, I could
+[50:08] search the web. Let's have NDC Oslo.
+[50:10] Let's see what NDC Oslo has in this
+[50:13] fictional universe. So, it should see
+[50:15] the text that I've typed in, and it
+[50:17] hallucinates some results. Let's see
+[50:19] what's on at NDC Oslo this year.
+[50:22] I don't know why we got a picture. All
+[50:23] right. So, it's got the correct
+[50:25] location. It doesn't have the correct
+[50:28] Let's see who's speaking this year. I
+[50:30] don't know. I can follow these links.
+[50:32] Okay, I don't know if there's a real
+[50:33] people. But, cool. All right.
+[50:37] Yeah, there's a different theme for the
+[50:39] event this year. All right. Cool.
+[50:42] Now, we we've got these built-in
+[50:44] applications, right? But, I'm not
+[50:45] satisfied with just the built-in ones. I
+[50:47] want the biggest app catalog in the
+[50:49] world, bigger than Windows, bigger than
+[50:51] macOS, bigger than iOS. I want an
+[50:53] infinite app catalog where literally
+[50:55] anything that you search for, well,
+[50:57] you'll find it. No matter how unique or
+[51:00] crazy it is, there's going to be an app
+[51:02] for that built into the system. So, I'm
+[51:04] going to add a search feature.
+[51:06] My search feature is super basic. At the
+[51:08] moment, it just says implement search,
+[51:11] and I will implement it, right? So, my
+[51:13] implementation looks like this. Just
+[51:15] make up three to seven desktop apps
+[51:17] matching the user's query, and make up
+[51:19] some app name and icon and stuff like
+[51:21] that. Okay, so now I'll go back and I'll
+[51:23] search. So, what should we have? Let's
+[51:25] have um co- pilot ultimate for cats. All
+[51:31] right, bit of a a niche application
+[51:34] there, but we've got cat pilot that
+[51:36] comes up, and that sounds good to me.
+[51:37] I'm going to try that out.
+[51:38] >> [snorts]
+[51:39] >> Um all right, so we've got today's
+[51:41] briefing. Um
+[51:43] okay, I I doesn't really look like
+[51:44] co-pilot, but cool. Yes, excellent. So,
+[51:47] we've got our working application here,
+[51:48] and it will have whatever features we've
+[51:50] plugged into it. All right, cool.
+[51:52] So, that's great. Now, you might also be
+[51:54] thinking, "Ha ha ha, very funny. This is
+[51:56] stupid." Because obviously these agents
+[51:59] are only keeping track of data in their
+[52:01] context history. Every time you compact,
+[52:03] they're going to lose all their state.
+[52:05] You can't possibly do anything with
+[52:07] this, can you? But we could, because
+[52:09] just like we had tools to load and save
+[52:11] data before, we could do that in here as
+[52:13] well. So, let's say we want to be able
+[52:15] to make our applications actually load
+[52:17] and save data, right? So, I've
+[52:19] implemented that, but this time I've
+[52:20] implemented it with a little bit of UI.
+[52:22] So, agents have got or each application
+[52:24] has got the power to open load or save
+[52:27] file pickers that will actually store
+[52:28] data in a persistent way.
+[52:30] So, let's try that now. I'm going to
+[52:32] open up notepad,
+[52:33] and I'm going to make myself a little
+[52:35] to-do list. So, let's have one,
+[52:38] um build vibe
+[52:40] OS, two, you know, the usual pattern.
+[52:44] Okay.
+[52:45] All right, and then I'm going to go to
+[52:46] save on that. And this time, because
+[52:48] it's got a save file tool, it'll
+[52:50] probably call it, and that opens up my
+[52:52] save dialogue, and I'll have um to
+[52:54] do.md,
+[52:56] and I'll save that like that. So, that's
+[52:58] now actually saved, and even if I
+[52:59] restart the whole thing, that stuff is
+[53:01] there in local storage. And in fact, I
+[53:03] can even use this to migrate data across
+[53:05] applications. If I go to to
+[53:08] to do pro, all right, I'm sure an
+[53:10] application like that exists somewhere.
+[53:12] Yep.
+[53:13] So, I'll open up my to-do list, and even
+[53:16] though
+[53:17] um I just saved data from an unrelated
+[53:19] application, I should be able to go to
+[53:22] file open, and then get my to-dos that I
+[53:25] added, and when I do that, it will Oh,
+[53:27] it's not done it. Let's try again. Try
+[53:29] one more time.
+[53:30] to do
+[53:32] Because [snorts]
+[53:32] wouldn't it be cool if we could get past
+[53:34] the point of having particular file
+[53:36] formats? If it was possible for any
+[53:38] application to just load and save data
+[53:41] that's been um produced by a different
+[53:43] application. So, here you can see it's
+[53:45] chosen to pause that and turn it into an
+[53:47] actual clickable checklist there. And
+[53:50] it's marked as complete. All right,
+[53:51] awesome. So, obviously this in itself is
+[53:55] not a serious proposal for how you would
+[53:58] actually build some application. But,
+[54:00] are there any ideas in this that you
+[54:02] could genuinely use for real? Well, I
+[54:05] don't think you're very likely going to
+[54:06] ship an application that's literally
+[54:07] just a blank box, and it just
+[54:09] hallucinates everything. But, you could
+[54:12] imagine genuinely adding things like
+[54:14] customizable sidebars or tabs or
+[54:17] whatever into your application, where a
+[54:18] user can describe some sort of workflow
+[54:20] or tool that they want, and it genuinely
+[54:22] does just make up a UI on the fly for
+[54:24] them that actually reacts within the
+[54:26] context of their data. Not always going
+[54:28] to work, but it might. And if they
+[54:30] manage to find something that does work
+[54:31] for them, you could have them save it,
+[54:33] and come back to their like custom bits
+[54:35] of UI later. Maybe it's too far, maybe
+[54:37] we're not ready for it yet, or maybe it
+[54:39] is the future, I don't know. But anyway,
+[54:42] there we go. We're coming up to running
+[54:43] out of time. So, let's just summarize
+[54:45] some of the stuff that we thought about
+[54:47] here. We started off by thinking about
+[54:49] how agent harnesses actually work on the
+[54:51] inside, and hopefully demystified some
+[54:53] of it. Yes, it is just a tool calling
+[54:55] loop, but also yes, there's a lot of
+[54:57] complexities needed to build something
+[54:59] that's actually state-of-the-art. You
+[55:01] don't have to build all that stuff
+[55:02] yourself. You can use an SDK that's
+[55:04] shipped with existing agent harnesses.
+[55:06] And then using that you can very
+[55:08] efficiently and realistically build
+[55:10] actually useful dev tools for yourself
+[55:13] that are customized to your own
+[55:14] workflows and you don't have to spend
+[55:16] your time going through an external tool
+[55:19] to update it anytime that you want that
+[55:21] application to change its design or its
+[55:23] feature set you can make it so that it
+[55:25] just changes itself and the UI just
+[55:27] updates in place. It's genuinely
+[55:29] something that I and many of my
+[55:30] colleagues do to manage our own personal
+[55:33] workflows and I think you should give it
+[55:34] a go yourself if you haven't because
+[55:35] it's fun.
+[55:37] We then looked at how you can
+[55:38] potentially take that sort of thing into
+[55:40] the future or how other agent systems
+[55:42] could work in the future distributed
+[55:44] across different environments with a
+[55:46] protocol like AHP and then we looked at
+[55:48] the slightly insane example of getting
+[55:50] rid of all the code and just dynamically
+[55:52] generating UI at the end. So I hope that
+[55:55] amongst all of that there was something
+[55:57] a little bit interesting for you
+[55:58] something that gave you some sort of new
+[56:00] idea
+[56:01] that you can take out and and try doing
+[56:02] something different with.
+[56:04] So yeah, I hope you have a great rest of
+[56:06] the conference. I'd love to chat with
+[56:08] some of you around for the rest of the
+[56:10] week and remember to evaluate the
+[56:12] session. Have a good day. Thank you.
+[56:15] >> [applause]
