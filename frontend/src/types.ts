@@ -5,7 +5,7 @@ export interface WorkspaceSettings {
 
 export const MODEL_ALIASES = ['opus', 'sonnet', 'haiku'] as const
 
-export type Status ='added' | 'modified' | 'removed' | 'proposed' | 'unchanged'
+export type Status = 'added' | 'modified' | 'removed' | 'proposed' | 'unchanged'
 
 export interface FileRef {
   path: string

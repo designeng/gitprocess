@@ -125,7 +125,7 @@ pub fn build(cfg: Config) -> anyhow::Result<Router> {
 
 /// Defence in depth for the markdown sanitiser: no inline script, no foreign
 /// origins. WebSockets are allowed to loopback on any port (Tauri picks one).
-const CSP: &str = "default-src 'self'; connect-src 'self' ws://127.0.0.1:* ws://localhost:* ws://[::1]:*; \
+const CSP: &str = "default-src 'self'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; \
 img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 async fn csp(req: Request, next: Next) -> Response {
