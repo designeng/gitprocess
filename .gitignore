@@ -5,3 +5,9 @@ node_modules/
 src-tauri/gen/
 # state of older versions; it now lives in ~/.gitprocess/state
 .prviz/
+
+# Claude Code worktrees of parallel sessions
+.claude/worktrees/
+
+# Claude Code worktrees of parallel sessions
+.claude/worktrees/
