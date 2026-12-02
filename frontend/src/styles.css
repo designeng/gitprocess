@@ -55,6 +55,7 @@ a { color: var(--accent); }
 /* sidebar */
 .sidebar { background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
 .brand { padding: 12px; font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.version { color: var(--muted); font-weight: 400; font-size: 12px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; }
 .dot.on { background: var(--added); }
 .dot.off { background: var(--removed); animation: blink 1s infinite; }

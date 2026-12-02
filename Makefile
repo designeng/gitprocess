@@ -48,12 +48,15 @@ check: build ## Typecheck, clippy and tests
 
 install: deps ## Build gitprocess.app and install it to /Applications
 	npm run desktop:install
+	@echo "Installed gitprocess $$(defaults read /Applications/gitprocess.app/Contents/Info CFBundleShortVersionString) to /Applications"
 
 # --- release -----------------------------------------------------------------
 
 release: deps ## Bump the version and build: make release [BUMP=minor | V=X.Y.Z]
 	$(MAKE) version V=$(NEXT_VERSION)
+	@echo "Version: $(VERSION) → $(NEXT_VERSION)"
 	$(MAKE) bundle
+	@echo "Version: $(VERSION) → $(NEXT_VERSION)"
 
 # CI=true: the dmg is built without scripting Finder, so no Automation permission is needed.
 bundle: deps ## Build the .app and .dmg without changing the version

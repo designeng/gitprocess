@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../api'
 import type { Repo, Workspace } from '../types'
 import { ICON, shortTitle } from '../names'
@@ -25,6 +25,11 @@ const ORDER = { app: 0, repo: 1, branch: 2, pr: 3 } as const
 
 export default function Sidebar(p: Props) {
   const { workspaces, repos, busy, queued, unread, current, connected, onSelect, onStartReview, onRemove, onRemoveRepo, onSettings } = p
+  const [version, setVersion] = useState<string | null>(null)
+  // Asked again after a reconnect: the restarted backend may be a newer build.
+  useEffect(() => {
+    if (connected) api.info().then((i) => setVersion(i.version)).catch(() => {})
+  }, [connected])
   const [pr, setPr] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -103,7 +108,9 @@ export default function Sidebar(p: Props) {
   return (
     <nav className="sidebar">
       <div className="brand">
-        gitprocess <span className={`dot ${connected ? 'on' : 'off'}`} title={connected ? 'connected' : 'reconnecting…'} />
+        gitprocess
+        {version && <span className="version">v{version}</span>}
+        <span className={`dot ${connected ? 'on' : 'off'}`} title={connected ? 'connected' : 'reconnecting…'} />
       </div>
       <form onSubmit={submit} className="new-review">
         <input
