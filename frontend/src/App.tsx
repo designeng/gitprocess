@@ -29,6 +29,9 @@ interface View {
   /** A diff line picked to ask about; goes with the next message. */
   line: LineContext | null
 }
+const MAP_PROMPT =
+  'Map the whole project, ignoring any branch diff: read the repository layout and key files, then write diagram.json with the overall architecture (5-15 top-level boxes: modules, services, UI, data, external systems, with edges for how they talk to each other). Every box has status "unchanged", a short description and its main files. Reply with two or three sentences.'
+
 const EMPTY: View = { diagram: null, checklist: null, chat: [], selected: null, line: null }
 
 /** Chat roles worth a "new" mark on a workspace that isn't in front. */
@@ -241,6 +244,13 @@ export default function App() {
             <button onClick={() => setGitOpen(true)} title="Branches, worktrees, stash">
               ⎇ Git
             </button>
+            <button
+              onClick={() => send(MAP_PROMPT)}
+              disabled={busy.includes(current)}
+              title="Ask the agent to draw the architecture of the whole project"
+            >
+              🗺 Map project
+            </button>
             <button onClick={() => setReportOpen(true)} title="Review report: edit, copy, publish">
               📝 Report
             </button>
@@ -253,7 +263,13 @@ export default function App() {
           <Legend />
         </header>
         {error && <div className="banner error">{error}</div>}
-        <Diagram diagram={view.diagram} selected={view.selected} onSelect={setSelected} />
+        <Diagram
+          diagram={view.diagram}
+          selected={view.selected}
+          onSelect={setSelected}
+          onMap={() => send(MAP_PROMPT)}
+          mapping={busy.includes(current)}
+        />
         {selectedNode && (
           <Details
             node={selectedNode}
