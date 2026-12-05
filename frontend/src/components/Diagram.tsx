@@ -123,9 +123,11 @@ interface Props {
   diagram: TDiagram | null
   selected: string | null
   onSelect: (id: string | null) => void
+  onMap?: () => void
+  mapping?: boolean
 }
 
-export default function Diagram({ diagram, selected, onSelect }: Props) {
+export default function Diagram({ diagram, selected, onSelect, onMap, mapping }: Props) {
   const [lay, setLay] = useState<Layout | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [view, setView] = useState({ x: 20, y: 20, k: 1 })
@@ -198,6 +200,11 @@ export default function Diagram({ diagram, selected, onSelect }: Props) {
       <div className="diagram empty">
         <p>No diagram yet.</p>
         <p className="muted">The agent draws it into <code>diagram.json</code> as it works.</p>
+        {onMap && (
+          <button onClick={onMap} disabled={mapping}>
+            {mapping ? 'Agent is working…' : '🗺 Map project'}
+          </button>
+        )}
       </div>
     )
   }
